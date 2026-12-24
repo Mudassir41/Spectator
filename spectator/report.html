@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Spectator · Investigations</title>
+<style>
+:root{--ink:#0b303b;--line:#d6e3e3;--muted:#4e696f;--teal:#006959;--light:#e1f4ef;--bg:#f4f8f7;--orange:#963907}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.53 system-ui,sans-serif;color:var(--ink);background:var(--bg)}
+header{background:var(--ink);color:white}
+header>div,main{max-width:1380px;padding:0 4%;margin:auto}
+header>div,.flex{display:flex;align-items:center;justify-content:space-between;gap:16px}
+header>div{height:72px}
+.brand{display:flex;align-items:center;gap:12px;font-size:24px;font-weight:700;letter-spacing:-1px}
+.lock{font-size:13px;color:#b4eddd;display:flex;gap:8px;align-items:center}
+button,select{font:inherit;color:inherit;background:transparent;cursor:pointer}
+button:focus-visible,select:focus-visible{outline:3px solid #00a585;outline-offset:3px}
+button{border:none;padding:0}
+h1,h2,p{margin:0}h1{font-size:clamp(21px,2.5vw,33px);line-height:1.22;letter-spacing:-.9px;overflow-wrap:anywhere}
+h2{font-size:19px;letter-spacing:-.4px;margin-bottom:12px}
+small,.caption{color:var(--muted);font-size:13px}
+.tools{display:flex;gap:12px;flex-wrap:wrap;justify-content:space-between;align-items:center;margin:23px 0}
+select,.download{border-radius:7px;padding:8px 13px;font-size:14px;font-weight:600}
+select{border:1px solid #a8bebe;background:white;max-width:100%}
+.download{background:var(--teal);color:white}
+.grid{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(300px,1fr);gap:20px;align-items:start}
+.block{padding:22px 25px;border:1px solid var(--line);border-radius:12px;background:white;margin-bottom:18px;overflow-wrap:anywhere;min-width:0}
+.overview{border-top:4px solid var(--teal)}
+.badge{font:600 12px system-ui,sans-serif;display:inline-block;padding:4px 9px;border-radius:5px;background:var(--light);color:var(--teal);text-transform:capitalize}
+.hot{background:#ffebdf;color:var(--orange)}.uncertain{background:#f1edfd;color:#5d4698}
+.label{font:600 11px system-ui;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted)}
+.stack{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.lead{font-size:17px;margin-top:13px}
+#facts{margin:16px 0 0;padding-top:14px;border-top:1px solid var(--line);gap:10px 30px}
+#facts strong{display:block;font-size:15px;text-transform:capitalize}
+.tabs{display:flex;gap:21px;border-bottom:1px solid var(--line);margin-bottom:16px;overflow:auto}
+.tabs button{padding:1px 0 11px;white-space:nowrap;color:var(--muted);border-bottom:3px solid transparent;font-weight:600;font-size:14px}
+.tabs .selected{border-color:var(--teal);color:var(--teal)}
+.row{padding:14px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border:0;padding-bottom:0}
+.row p,.reason{margin-top:5px;font-size:14px;color:#294c55}
+.ref{font:12px ui-monospace,monospace;color:var(--teal);background:var(--light);padding:4px 7px;border-radius:4px;margin:7px 4px 0 0}
+.ref:hover{background:#bfe9dd}
+code,time,pre{font:13px/1.6 ui-monospace,monospace}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);padding:14px;border-radius:7px}
+.rail{border-left:1px solid #c6d9d7;margin-left:6px}
+.point{padding:2px 0 17px 20px;position:relative}
+.point:before{content:"";position:absolute;left:-5px;top:8px;border-radius:50%;background:#048175;width:9px;height:9px;box-shadow:0 0 0 3px #fff}
+.metric{display:grid;grid-template-columns:1fr 64px 64px;gap:9px;padding:9px 0;border-bottom:1px solid var(--line);font-size:13px;align-items:center}
+.metric>*:nth-child(n+2){text-align:right;font-variant-numeric:tabular-nums}
+.metric b{font-size:15px}
+.metric:last-child{border:0}
+.bar{height:5px;border-radius:3px;background:#e3eeee;margin-top:8px;overflow:hidden}
+.bar div{height:100%;background:#08806c}
+#gap{color:#674414;background:#fff5da;border-radius:6px;margin-top:12px;padding:10px 14px;font-size:14px}
+#gap:empty{display:none}
+dialog{width:min(570px,92%);border:0;border-radius:12px;box-shadow:0 20px 70px #0129;color:var(--ink);padding:25px}
+dialog::backdrop{background:#03272d80}
+#close{font-size:24px}
+@media(max-width:850px){.grid{display:block}.block{padding:18px}.tabs{gap:16px}.tools{margin:15px 0}.flex{flex-wrap:wrap}.brand{font-size:21px}.lock{font-size:12px}}
+</style>
+<header><div><div class="brand"><svg aria-hidden="true" width="34" height="34" viewBox="0 0 40 40" fill="none" stroke="#86e3cc" stroke-width="2.6"><circle cx="20" cy="20" r="16"/><circle cx="20" cy="20" r="9"/><circle cx="20" cy="20" r="2" fill="#86e3cc"/></svg>Spectator</div><div class="lock"><svg aria-hidden="true" width="16" height="18" stroke="currentColor" stroke-width="1.7" fill="none"><rect x="2" y="7" width="12" height="9" rx="2"/><path d="M5 7V5a3 3 0 016 0v2"/></svg>Read-only investigation</div></div></header>
+<main>
+<div class="tools"><select id="cases" aria-label="Choose investigation"></select><button class="download" id="save">Export JSON ↓</button></div>
+<div class="grid">
+<div>
+<section class="block overview" aria-live="polite">
+<div class="stack" id="status"></div>
+<h1 id="title" style="margin-top:13px"></h1><p id="intro" class="lead"></p>
+<div id="facts" class="stack"></div><div id="gap"></div>
+</section>
+<section class="block"><nav class="tabs" id="tabs" aria-label="Investigation sections"></nav><div id="detail"></div></section>
+</div>
+<aside>
+<section class="block"><h2>Output comparison</h2><div id="stats"></div></section>
+<section class="block"><h2>Dependency path</h2><div id="path" class="rail"></div></section>
+<section class="block"><h2>Run details</h2><div id="usage"></div></section>
+</aside></div>
+</main>
+<dialog id="reader"><div class="flex"><strong id="source"></strong><button aria-label="Close" id="close">×</button></div><div id="when" class="caption"></div><pre id="excerpt"></pre></dialog>
+<script>
+'use strict';
+const reports=/*CASE_DATA*/[];
+const el=id=>document.getElementById(id);
+const make=(tag,text,parent,cls='')=>{
+  const n=document.createElement(tag);n.textContent=text;n.className=cls;parent.append(n);return n;
+};
+const fmt=x=>String(x).replaceAll('_',' ');
+const serial=i=>String(i+1).padStart(2,'0');
+const badge=(s,p)=>make('span',fmt(s),p,'badge '+(['incident','failed','impacted','degraded','high'].includes(s)?'hot':['unknown','inconclusive'].includes(s)?'uncertain':''));
+const time=t=>String(t).replace('T',' ').replace('Z',' UTC');
+let r,tab='Findings';
+function show(id){
+ const ev=r.evidence.find(e=>e.id===id);if(!ev)return;
+ el('source').textContent=ev.id+' · '+ev.source;el('when').textContent=time(ev.time);
+ el('excerpt').textContent=ev.excerpt;el('reader').showModal();
+}
+function refs(parent,item){
+ for(const id of item.evidence_ids){
+  const b=make('button',id.replace('ev_','E'),parent,'ref');
+  b.title='View '+(r.evidence.find(e=>e.id===id)?.source||'record');b.onclick=()=>show(id);
+ }
+}
+function details(){
+ const panel=el('detail');panel.replaceChildren();
+ for(const b of el('tabs').children){b.className=b.textContent===tab?'selected':'';b.setAttribute('aria-pressed',String(b.className!==''))}
+ if(tab==='Findings'){
+  make('h2',r.root_cause?'What the evidence shows':'Verified observations',panel);
+  make('p','Select an evidence ID to inspect the source record.',panel,'caption');
+  for(const c of r.claims){const d=make('div','',panel,'row');make('div',c.text,d);refs(d,c)}
+  if(!r.claims.length)make('p',r.summary,panel);
+ }else if(tab==='Timeline'){
+  for(const a of r.timeline){const d=make('div','',panel,'row');make('time',time(a.time),d);make('p',a.event,d);refs(d,a)}
+  if(!r.timeline.length)make('p','No dated observations available.',panel);
+ }else if(tab==='Evidence'){
+  for(const e of r.evidence){const d=make('div','',panel,'row');make('strong',e.id+' · '+e.source,d);make('div',time(e.time),d,'caption');make('pre',e.excerpt,d)}
+ }else{
+  const checks=tab==='Tool calls';
+  (checks?r.trace:r.hypotheses).forEach((a,i)=>{
+   const d=make('div','',panel,'row');const head=make('div','',d,'flex');
+   make('strong',checks?serial(i)+'  '+fmt(a.tool):a.title,head);badge(a.status,head);make('p',checks?a.purpose:a.reason,d);refs(d,a);
+  });
+ }
+}
+function view(){
+ r=reports[Number(el('cases').value)];
+ for(const id of ['status','facts','stats','path','usage','gap'])el(id).replaceChildren();
+ badge(r.disposition,el('status'));make('span',r.resource,el('status'),'caption');
+ const rows=r.comparison.find(a=>a.field.endsWith('.row_count'));
+ const alert=r.signal?.observed_value;
+ el('title').textContent=alert!=null && r.signal.threshold!=null ? alert+' rows reported · '+r.signal.threshold+' required' : fmt(r.resource);
+ el('intro').textContent=r.summary;
+ for(const [k,v] of [['Severity',r.severity],['Confidence',r.confidence],['Failure domain',r.failure_domain||r.domain],['Evidence',r.evidence.length+' records']]){
+  const d=make('div','',el('facts'));make('span',k,d,'label');make('strong',fmt(v),d);
+ }
+ for(const gap of r.missing)make('div',gap,el('gap'));
+ const names={'freshness_lag_sec':'Freshness lag (s)','latency_ms':'Latency (ms)','row_count':'Rows written'};
+ const h=make('div','',el('stats'),'metric caption');
+ for(const x of ['Metric','Avg. prior','Latest'])make('span',x,h);
+ const order=a=>a===rows?-1:0;
+ for(const a of [...r.comparison].sort((a,b)=>order(a)-order(b))){
+  const key=a.field.split('.').pop(),d=make('div','',el('stats'),'metric');
+  make('span',names[key]||fmt(key),d);make('span',a.before,d);make('b',a.after,d);
+ }
+ if(!rows)make('p','No comparable row metrics.',el('stats'),'caption');
+ const sorted=[...r.impact];const target=sorted.shift();
+ const path=[...sorted.filter(x=>x.direction==='upstream').reverse(),target,...sorted.filter(x=>x.direction!=='upstream')];
+ for(const a of path.filter(Boolean)){
+  const d=make('div','',el('path'),'point');make('strong',a.resource,d);const line=make('div','',d,'stack');badge(a.status,line);refs(line,a);
+ }
+ const u=r.usage;
+ for(const [k,v] of [['Planner',u.status],['Model',u.model||'Rules only'],['Tool calls',u.tool_calls],['Tokens in / out',(u.input_tokens??'?')+' / '+(u.output_tokens??'?')],['Elapsed',(u.elapsed_ms/1000).toFixed(2)+' s']]){
+   const d=make('div','',el('usage'),'flex row');make('span',k,d,'caption');make('strong',v,d);
+ }
+ if(u.tools.length)make('p','Model selections · '+u.tools.join(', '),el('usage'),'reason');
+ details();
+}
+for(const name of ['Findings','Timeline','Hypotheses','Tool calls','Evidence']){
+ const b=make('button',name,el('tabs'));b.onclick=()=>{tab=name;details()};
+}
+reports.forEach((c,i)=>make('option','Case '+serial(i)+'  /  '+fmt(c.disposition)+'  /  '+fmt(c.failure_domain||c.domain),el('cases')).value=i);
+el('cases').onchange=view;el('close').onclick=()=>el('reader').close();
+el('save').onclick=()=>{
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(r,null,2)],{type:'application/json'}));
+ a.download='spectator-case-'+serial(el('cases').selectedIndex)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+};
+view();
+</script>
+</html>
