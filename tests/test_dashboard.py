@@ -50,11 +50,13 @@ class DashboardTests(unittest.TestCase):
             t = threading.Thread(target=server.serve_forever, args=(0.01,))
             t.start()
             try:
-                def request(method, path, origin=None):
+                def request(method, path, origin=None, role=None):
                     conn = HTTPConnection(*server.server_address, timeout=3)
                     headers = {"Content-Type": "application/json"}
                     if origin:
                         headers["Origin"] = origin
+                    if role:
+                        headers["X-Spectator-Role"] = role
                     conn.request(method, path, '{"scenario":"schema"}', headers)
                     res = conn.getresponse()
                     body = res.read()
@@ -66,7 +68,9 @@ class DashboardTests(unittest.TestCase):
                 self.assertEqual(request("POST", "/api/lab", "https://example.org")[0], 403)
                 self.assertEqual(request("POST", "/api/apply")[0], 404)
                 origin = f"http://127.0.0.1:{server.server_port}"
-                self.assertEqual(request("POST", "/api/lab", origin)[0], 200)
+                self.assertEqual(request("POST", "/api/lab", origin)[0], 403)
+                self.assertEqual(request("POST", "/api/lab", origin, "reviewer")[0], 403)
+                self.assertEqual(request("POST", "/api/lab", origin, "engineer")[0], 200)
             finally:
                 server.shutdown()
                 t.join()

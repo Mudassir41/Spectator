@@ -6,7 +6,7 @@ import os
 import re
 import secrets
 
-from spectator.dashboard import LabHandler, investigate_lab
+from spectator.dashboard import LabHandler, investigate_lab, request_role
 from spectator.hosted import HostedPlanner
 from spectator.persistence import Store
 from spectator.review import Conflict
@@ -51,7 +51,10 @@ class handler(LabHandler):
         if isinstance(payload, dict) and set(payload) == {"case_id", "decision"}:
             if not store or not isinstance(payload["case_id"], str):
                 raise ValueError
-            return store.decide(payload["case_id"], payload["decision"])
+            decision = payload["decision"]
+            if not isinstance(decision, dict) or decision.get("reviewer") != "Demo reviewer":
+                raise ValueError
+            return store.decide(payload["case_id"], decision)
         case = investigate_lab(payload, planner=HostedPlanner())
         if store:
             if len(store.listing()) >= 66:
@@ -69,11 +72,26 @@ class handler(LabHandler):
             return self.reply(403, {"error": "Origin mismatch"})
         if self.headers.get_content_type() != "application/json":
             return self.reply(415, {"error": "JSON required"})
+        # Role is demo context for this public synthetic workspace, not authentication.
+        role = request_role(self.headers)
+        if not role:
+            return self.reply(403, {"error": "Role required"})
         try:
             size = int(self.headers.get("Content-Length", 0))
             if not 0 < size <= 4096:
                 return self.reply(413, {"error": "Invalid size"})
-            record = self.process(json.loads(self.rfile.read(size)))
+            payload = json.loads(self.rfile.read(size))
+            if payload == {"inbox": "new"}:
+                pass
+            elif isinstance(payload, dict) and set(payload) == {"scenario"}:
+                if role != "engineer":
+                    return self.reply(403, {"error": "Role cannot perform this action"})
+            elif isinstance(payload, dict) and set(payload) == {"case_id", "decision"}:
+                if role != "reviewer":
+                    return self.reply(403, {"error": "Role cannot perform this action"})
+            else:
+                raise ValueError
+            record = self.process(payload)
         except Conflict:
             return self.reply(409, {"error": "Already reviewed or expired"})
         except OverflowError:

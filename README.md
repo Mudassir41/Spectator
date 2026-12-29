@@ -7,7 +7,15 @@ A monitor reports zero rows against a minimum of 20. Did the shipment transform 
 
 ## [Open the incident dashboard](https://spectator-ops.vercel.app)
 
-Search the inbox, filter by severity, open a case and inspect the dependency path. **Run investigation** builds a new SQLite shipment pipeline and runs the diagnostic engine on the server. **Review queue** shows proposals still awaiting a human decision. **Decision history** shows the decisions saved in this browser.
+Choose a demo role to enter. There are no usernames or passwords. Use **Switch role** to follow the same investigation through the workflow in one browser.
+
+| Role | Start here | What you can do |
+| --- | --- | --- |
+| Engineer | Investigations | Search cases, inspect evidence, run the shipment lab and leave a handoff note. |
+| Reviewer | Review queue | Inspect eligible proposals, approve, reject or send back with a reason, then export the decision. |
+| Admin | Overview | Check workload, outcomes and model usage. Inspect investigations and decision history in read-only mode. |
+
+Try **Engineer** → **Run investigation** → **Shifted monitor window**. Leave a note asking the reviewer to compare the batch timestamp and monitor window. Switch to **Reviewer** and open that case. After recording a decision, switch to **Admin** to verify the result. Approval never applies a change.
 
 ![Spectator investigation inbox with six lab cases](docs/dashboard.png)
 
@@ -17,7 +25,7 @@ Search the inbox, filter by severity, open a case and inspect the dependency pat
 | Local dashboard | `python3 -m spectator.dashboard` | Recorded Qwen examples. New cases try local Ollama, with an explicit rules fallback. Use `--offline` to skip inference. |
 | Local investigation viewer | `python3 -m spectator` | Six new runs with the optional model and server-side review checks. Also accepts an independent database and alert. |
 
-The dashboard uses synthetic data. See the [live Gemini example](examples/gemini-live.json), [MiniLM inbox trace](examples/hosted-inbox.json), [provider setup](docs/HOSTING.md) and [usage declaration](docs/USAGE.md). By default, decisions and fresh cases persist in browser storage on the current device and origin. They are demonstration records with self-declared aliases, without shared accounts or tamper-proof audit storage. Export before clearing site data. The separate local viewer keeps review decisions in memory for one server session. Neither interface applies changes.
+The dashboard uses synthetic data. See the [live Gemini example](examples/gemini-live.json), [MiniLM inbox trace](examples/hosted-inbox.json), [provider setup](docs/HOSTING.md) and [usage declaration](docs/USAGE.md). By default, decisions and fresh cases persist in browser storage on the current device and origin. Roles are self-selected and can change at any time. The picker demonstrates permissions without verifying anyone’s identity. The active role belongs to the tab. Demo records are shared between roles in the same browser profile. Use only synthetic notes. Export before clearing site data. The separate local viewer keeps review decisions in memory for one server session. Neither interface applies changes.
 
 ## Level 2 submission
 
@@ -92,6 +100,8 @@ Omit `--json` to open the local viewer for that single investigation. Supply you
 ```bash
 python3 -m unittest discover -s tests -v
 ```
+
+The optional [browser test](tests/roles.cjs) checks the three roles, a handoff, a blocked case link and both export formats. With Playwright and Chromium installed, start `python3 -m spectator.dashboard --offline` in a separate terminal and run `node tests/roles.cjs`. It uses a fresh browser profile.
 
 The suite exercises fresh pipelines and a separately constructed commerce dataset with different resource names. Other checks cover an unfamiliar HTTP 503 response, missing metadata, contradictory counts, future events, invalid model selections, log injection, redaction, immutable source files and failed write attempts.
 

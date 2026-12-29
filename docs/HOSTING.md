@@ -2,6 +2,12 @@
 
 Vercel serves public/ and api/lab.py on Python 3.12. The function bundles the MiniLM encoder and runs SQLite entirely in temporary storage. No third-party inference credential is needed for the default deployment. Each new browser workspace generates six fresh investigations. The local dashboard and archived reports remain available separately.
 
+## Demo roles
+
+The role picker models an engineer, a reviewer and an oversight admin in one synthetic workspace. It uses session storage for the current tab. Switching roles preserves cases and decisions. Handoff notes remain in browser storage. An exported package may include both the note and decision. Use synthetic information only.
+
+Dashboard POST requests declare `X-Spectator-Role` as `engineer`, `reviewer` or `admin`. The server checks the requested action against the declared role. Every visitor can choose a different role. This provides no identity verification or confidentiality. All roles share the underlying synthetic data. Before using real data, implement authenticated membership and enforce permissions and data access on the server.
+
 ## Gemini
 
 Set GEMINI_API_KEY in Vercel production using a Google AI Studio project on the free tier. Restrict the key to the Gemini API. Keep it out of source, logs and browser code. Redeploy after changing variables. A paid project can incur costs. [Pricing](https://ai.google.dev/gemini-api/docs/pricing) and [active limits](https://aistudio.google.com/rate-limit) depend on the project. Only synthetic lab observations are sent. Free tier data may be used for product improvement.

@@ -9,6 +9,14 @@ from spectator.__main__ import run_case
 from spectator.lab import build_lab, FAULTS
 from spectator.review import Reviews
 
+# Demo role is a self-selected request context, not authentication.
+DEMO_ROLES = frozenset({"engineer", "reviewer", "admin"})
+
+
+def request_role(headers):
+    value = headers.get("X-Spectator-Role")
+    return value if value in DEMO_ROLES else None
+
 
 def investigate_lab(payload, *, model=False, planner=None):
     if (not isinstance(payload, dict) or set(payload) != {"scenario"}
@@ -39,6 +47,11 @@ class LabHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.headers.get_content_type() != "application/json":
             return self.reply(415, {"error": "JSON required"})
+        role = request_role(self.headers)
+        if not role:
+            return self.reply(403, {"error": "Role required"})
+        if role != "engineer":
+            return self.reply(403, {"error": "Role cannot perform this action"})
         try:
             size = int(self.headers.get("Content-Length", 0))
             if not 0 < size <= 128:
