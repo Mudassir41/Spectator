@@ -15,9 +15,10 @@ from .engine import investigate
 from .planner import Planner
 
 
-def run_case(db, signal, enabled=True):
+def run_case(db, signal, enabled=True, *, planner=None):
     started = perf_counter()
-    planner = Planner(enabled)
+    if planner is None:
+        planner = Planner(enabled)
     report = investigate(str(db), signal, planner=planner)
     report["usage"] = dict(planner.usage, tool_calls=len(report["trace"]),
                            elapsed_ms=round((perf_counter() - started) * 1000))

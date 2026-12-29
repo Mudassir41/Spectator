@@ -1,0 +1,64 @@
+"""Check provider boundaries without credentials or network calls."""
+import io
+import json
+import os
+import unittest
+from unittest.mock import patch
+
+from spectator.dashboard import investigate_lab
+from spectator.hosted import HostedPlanner, GEMINI, telemetry
+from spectator.persistence import Store
+from spectator.review import Conflict
+
+
+class HostedTests(unittest.TestCase):
+    @patch.dict(os.environ, {"GEMINI_API_KEY": "fake-value"})
+    @patch("spectator.hosted.urlopen")
+    def test_gemini_tool_selection(self, fetch):
+        result = {"candidates": [{"finishReason": "STOP",
+                                  "content": {"parts": [{"text": '{"action":"A"}'}]}}],
+                  "modelVersion": "test", "usageMetadata": {"promptTokenCount": 10,
+                  "candidatesTokenCount": 5, "totalTokenCount": 15}}
+        fetch.return_value = io.BytesIO(json.dumps(result).encode())
+        case = investigate_lab({"scenario": "schema"}, planner=HostedPlanner())
+        info = case["report"]["usage"]
+        self.assertEqual(info["tools"], ["inspect_schema_query"])
+        self.assertEqual(info["total_tokens"], 15)
+        self.assertEqual(info["model"], GEMINI)
+        self.assertNotIn("fake-value", json.dumps(case))
+        req = fetch.call_args.args[0]
+        self.assertNotIn("fake-value", req.full_url)
+        self.assertNotIn("raw_shipments", req.data.decode())
+        self.assertEqual(case["status"], "pending")
+
+    @patch.dict(os.environ, {"GEMINI_API_KEY": "fake-value"})
+    @patch("spectator.hosted.semantic_choice", return_value=("B", {"model": "test"}))
+    @patch("spectator.hosted.urlopen")
+    def test_invalid_action_uses_encoder(self, fetch, encoder):
+        result = {"candidates": [{"finishReason": "STOP",
+                                  "content": {"parts": [{"text": '{"action":"execute"}'}]}}]}
+        fetch.return_value = io.BytesIO(json.dumps(result).encode())
+        case = investigate_lab({"scenario": "throttle"}, planner=HostedPlanner())
+        self.assertEqual(case["report"]["usage"]["tools"], ["inspect_logs"])
+        self.assertEqual(case["report"]["usage"]["status"], "MiniLM")
+        self.assertEqual(encoder.call_count, 1)
+
+    def test_untrusted_text_excluded(self):
+        self.assertNotIn("private", telemetry(dict(error_type="private", rows_in="private",
+                                                   upstream=[{"http_status": "private"}])))
+
+    @patch.dict(os.environ, {"SUPABASE_URL": "https://example.supabase.co",
+                             "SUPABASE_SECRET_KEY": "sb_secret_test"})
+    @patch("spectator.persistence.urlopen")
+    def test_workspace_scoping_and_racing_write(self, fetch):
+        store = Store("workspace-a")
+        case = investigate_lab({"scenario": "schema"})
+        get_response = json.dumps([{"package": case}]).encode()
+        fetch.side_effect = [io.BytesIO(get_response), io.BytesIO(b"[]")]
+        with self.assertRaises(Conflict):
+            store.decide(case["case_id"], {"action": "approve", "reviewer": "ops",
+                                          "revision": 1, "note": "Check units"})
+        for call in fetch.call_args_list:
+            self.assertIn("workspace=eq.workspace-a", call.args[0].full_url)
+            self.assertIn("status=eq.pending", call.args[0].full_url)
+        self.assertEqual(fetch.call_args.args[0].method, "PATCH")

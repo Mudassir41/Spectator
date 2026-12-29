@@ -17,7 +17,7 @@ For a surprise input, start a separate process with `python3 -m spectator --db s
 ## Dashboard demonstration
 
 1. Visit [Spectator](https://spectator-ops.vercel.app). Search for INV-001, open the dependency path and click an evidence ID. Contrast the observed output with INV-002.
-2. Select **Run investigation**, choose **API rate limit**, then **Run now**. The hosted function builds a fresh SQL lab and uses rules only. Use **Tool calls** to inspect its checks.
+2. Select **Run investigation**, choose **API rate limit**, then **Run now**. The hosted function runs a fresh SQL lab. Open AI tool selection to see the model and first read. The initial workspace uses MiniLM. A new run may use Gemini if configured. Report the actual model shown. Use **Tool calls** to inspect its checks.
 3. Open **Review**, read the validation and rollback steps, and record a demo decision with a non-sensitive alias and note. Find the case in **Decision history** and export JSON or text. No operation runs after approval.
 4. Filter the inbox to **Withheld**. Compare the missing logs with the healthy control.
 5. To demonstrate fresh local inference in this dashboard, run `python3 -m spectator.dashboard` with Ollama and the documented model installed. Inspect the planner field on the new case before describing the result. Use the separate original viewer for independent database input.

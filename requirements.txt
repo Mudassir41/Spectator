@@ -1,0 +1,4 @@
+# Vercel's server-side fallback encoder. Local CLI and Ollama do not require these.
+numpy==2.2.6
+onnxruntime==1.23.2
+tokenizers==0.21.4

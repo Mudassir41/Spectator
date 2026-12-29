@@ -10,14 +10,14 @@ from spectator.lab import build_lab, FAULTS
 from spectator.review import Reviews
 
 
-def investigate_lab(payload, *, model=False):
+def investigate_lab(payload, *, model=False, planner=None):
     if (not isinstance(payload, dict) or set(payload) != {"scenario"}
             or payload["scenario"] not in FAULTS):
         raise ValueError("Unknown scenario")
     with TemporaryDirectory() as temp:
         db = Path(temp) / "lab.sqlite"
         alert = build_lab(str(db), payload["scenario"])
-        report = run_case(db, alert, enabled=model)
+        report = run_case(db, alert, enabled=model, planner=planner)
         return Reviews([report]).snapshot()[0]
 
 
@@ -33,6 +33,9 @@ class LabHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def process(self, payload):
+        return investigate_lab(payload, model=self.model)
+
     def do_POST(self):
         if self.headers.get_content_type() != "application/json":
             return self.reply(415, {"error": "JSON required"})
@@ -40,7 +43,7 @@ class LabHandler(BaseHTTPRequestHandler):
             size = int(self.headers.get("Content-Length", 0))
             if not 0 < size <= 128:
                 return self.reply(413, {"error": "Invalid size"})
-            record = investigate_lab(json.loads(self.rfile.read(size)), model=self.model)
+            record = self.process(json.loads(self.rfile.read(size)))
         except ValueError:
             return self.reply(400, {"error": "Select a supported scenario"})
         except Exception:

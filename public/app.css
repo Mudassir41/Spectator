@@ -1035,3 +1035,9 @@ dialog::backdrop,
     margin-bottom: 13px;
   }
 }
+details summary {
+  cursor: pointer;
+  color: var(--blue);
+  font-weight: 550;
+  margin-bottom: 10px;
+}

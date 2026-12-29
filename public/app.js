@@ -83,21 +83,24 @@ const code = (c) => "INV-" + String(c.number).padStart(3, "0");
 const metric = (c) =>
   c.report.comparison.find((m) => m.field.endsWith(".row_count")) || {};
 const mode = document.documentElement.dataset.mode;
-const guidance =
+let guidance =
   mode === "local"
     ? "New runs try local Ollama and fall back to rules when unavailable."
     : mode === "offline"
       ? "New runs use local diagnostic rules without inference."
-      : "New investigations run SQL and diagnostic rules on Vercel.";
+      : "The server runs live AI tool selection and verifies each finding against SQL records.";
 const recorded = (c) => !c.created;
-const source = (c) =>
-  recorded(c)
-    ? "Qwen replay"
-    : c.report.usage.status === "local model"
-      ? "Live local model"
-      : "Lab · rules only";
+const source = (c) => {
+  if (recorded(c)) return "Qwen replay";
+  const status = c.report.usage.status;
+  if (status === "Gemini") return "Gemini Flash-Lite";
+  if (status === "MiniLM") return "MiniLM";
+  if (status === "local model") return "Live local model";
+  return "Lab · rules only";
+};
 const asButton = (action, name, label, cls = "btn") =>
   `<button class="${cls}" data-act="${action}">${name ? icon(name, 17) : ""}${label}</button>`;
+let remote = false;
 let base = [],
   cases = [],
   scope = "inbox",
@@ -123,6 +126,10 @@ function storeRead() {
     : { runs: [], votes: {}, counter: base.length };
 }
 function sync(data = storeRead()) {
+  if (remote) {
+    cases = base;
+    return;
+  }
   cases = [...base.map((c, i) => ({ ...c, number: i + 1 })), ...data.runs].map(
     (c) => {
       const event = data.votes[c.case_id];
@@ -156,7 +163,7 @@ function frame() {
    .join("")}
  <small>Tools</small>${asButton("run", "FlaskConical", "Pipeline lab", "nav")}${asButton("help", "CircleHelp", "How it works", "nav")}
  <a href="https://github.com/Mudassir41/Spectator" class="nav" target="_blank" rel="noopener">${icon("BookOpen")}Documentation${icon("ExternalLink", 14)}</a>
- <div class="bottom"><div>${icon("ShieldCheck", 19)}Read-only access</div><p>Decisions stay in this browser. No pipeline writes.</p></div>`;
+ <div class="bottom"><div>${icon("ShieldCheck", 19)}Read-only access</div><p>${remote ? "This browser has a private Supabase session." : "Decisions stay in this browser."} No pipeline writes.</p></div>`;
   $("#crumbs").innerHTML =
     `${asButton("menu", "Menu", "Menu", "menu")}<strong class="mobileName">Spectator</strong><span class="trail">Operations ${icon("ChevronRight", 14)}</span><a href="#${scope}">${sections[scope]}</a>${selected ? icon("ChevronRight", 14) + code(selected) : ""}<span class="lab">${icon("Database", 15)}Shipment lab</span>${asButton("help", "CircleHelp", "Help", "help")}`;
 }
@@ -195,7 +202,9 @@ function inbox() {
   const sub = {
     inbox: "Monitor shipment pipeline signals and review proposed changes.",
     queue: "Inspect the evidence before recording a decision.",
-    history: "Decisions recorded in this browser. No changes were applied.",
+    history: remote
+      ? "Decisions saved to your private Supabase workspace."
+      : "Decisions recorded in this browser. No changes were applied.",
   };
   main.innerHTML = `<div class="pagehead"><div><h1>${sections[scope]}</h1><p>${sub[scope]}</p></div>${asButton("run", "Plus", "Run investigation", "btn primary")}</div>
  ${dashboard ? `<div class="metrics">${cards.map(([id, label, ico, t]) => `<button data-card="${id}"><span class="tile ${t}">${icon(ico, 21)}</span><span>${label}<strong>${cases.filter((c) => !id || c.report.disposition === id || c.status === id).length}</strong></span></button>`).join("")}</div>` : ""}
@@ -219,7 +228,7 @@ function inbox() {
      "",
    )}<th aria-label="Open"></th></tr></thead><tbody id="rows"></tbody></table></div><div id="empty"></div>
  <footer><span id="count"></span><span>${icon("Database", 14)} Synthetic shipments</span></footer></section>
- <div class="note">${icon("Cpu", 16)}<span>Qwen replays use recorded model runs. ${guidance}</span></div>`;
+ <div class="note">${icon("Cpu", 16)}<span>${guidance}</span></div>`;
   $("#search").oninput = (e) => {
     query = e.target.value;
     listRows();
@@ -269,7 +278,7 @@ function listRows() {
     sort === "default"
       ? scope === "history"
         ? -Date.parse(c.history[0].time)
-        : recorded(c)
+        : recorded(c) || c.initial
           ? c.number
           : -c.number
       : sort === "output"
@@ -361,6 +370,27 @@ function detail() {
     ...r.impact.filter((x) => x.direction === "upstream").reverse(),
     ...r.impact.filter((x) => x.direction !== "upstream"),
   ];
+  const planner = u.tools.length
+    ? block(
+        "AI tool selection",
+        fact("Planner", source(c)) +
+          fact("First check", title(u.tools[0])) +
+          (u.observation ? "<p>" + safe(u.observation) + "</p>" : "") +
+          (u.similarities
+            ? "<details><summary>Tool similarity scores</summary>" +
+              Object.entries(u.similarities)
+                .sort((a, b) => b[1] - a[1])
+                .map(([k, v]) => fact(title(k), Number(v).toFixed(3)))
+                .join("") +
+              '<p class="muted">Similarity ranks the reads. It does not measure confidence in the diagnosis.</p></details>'
+            : "") +
+          (u.fallback
+            ? '<p class="muted">' +
+              safe(u.fallback) +
+              ". MiniLM ran on the server.</p>"
+            : ""),
+      )
+    : "";
   let body = "";
   if (tab === "Overview") {
     body =
@@ -377,6 +407,7 @@ function detail() {
     .join("")}</div>
   ${r.missing.length ? "<h3>Missing evidence</h3>" + bullets(r.missing) : ""}`,
       ) +
+      planner +
       block(
         "Dependency path",
         chain
@@ -440,14 +471,14 @@ function detail() {
       : tab === "Review"
         ? `
  <form id="vote"><label>Reviewer alias<input name="reviewer" required maxlength="64" autocomplete="off" placeholder="e.g. ops-7"></label><label>Decision note<textarea rows="3" name="note" required maxlength="500" placeholder="Explain your decision"></textarea></label>
- <p class="muted">Demo only. Use an alias and omit personal or sensitive data. Decisions stay in this browser.</p>
+ <p class="muted">Demo only. Use an alias and omit personal or sensitive data. ${remote ? "This browser has a private Supabase session." : "Decisions stay in this browser."}</p>
  <div class="buttons"><button class="btn primary" value="approve">Approve</button><button class="btn" value="send_back">Send back</button><button class="btn danger" value="reject">Reject</button></div></form>`
         : `<p>${safe(p.change)}</p>${asButton("review", "ClipboardCheck", "Review proposal", "btn primary")}`;
   main.innerHTML = `<a class="return" href="#${scope}">${icon("ArrowLeft", 15)}${sections[scope]}</a><div class="pagehead"><div><h1>${caseTitle(c)}</h1><p class="identity">${code(c)} · ${safe(r.resource)} ${tag(r.disposition)}</p></div><div class="buttons">${asButton("json", "FileJson", "JSON")}${asButton("text", "FileText", "Text")}${asButton("print", "Download", "Print / PDF")}</div></div>
  <nav class="tabs">${tabs.map((t) => `<button data-tab="${t}" class="${tab === t ? "current" : ""}">${t}</button>`).join("")}</nav>
  <div class="split"><div>${body}</div><div>
  ${block("Human review", tag(c.status) + controls + '<div class="note">' + icon("ShieldCheck") + "Approval never applies a change.</div>")}
- ${block("Investigation details", fact("Run type", source(c)) + fact("Severity", title(r.severity)) + fact("Confidence", title(r.confidence)) + fact("Domain", title(r.failure_domain)) + fact("Planner", title(u.status)) + fact(u.status === "local model" ? "Model" : "Model requested", safe(u.model || "None")) + fact("Tool calls", u.tool_calls) + fact("Tokens in / out", (u.input_tokens ?? "—") + " / " + (u.output_tokens ?? "—")) + fact("Runtime", u.elapsed_ms + " ms") + (c.created ? fact("Run at", when(c.created)) : "") + '<p class="muted">Timeline events use the synthetic lab clock.</p>')}
+ ${block("Investigation details", fact("Run type", source(c)) + fact("Severity", title(r.severity)) + fact("Confidence", title(r.confidence)) + fact("Domain", title(r.failure_domain)) + fact("Planner", title(u.status)) + fact("Model", safe(u.model || "None")) + fact("Tool calls", u.tool_calls) + fact("Tokens in / out", (u.input_tokens ?? "—") + " / " + (u.output_tokens ?? "—")) + fact("Runtime", u.elapsed_ms + " ms") + (c.created ? fact("Run at", when(c.created)) : "") + '<p class="muted">Timeline events use the synthetic lab clock.</p>')}
  </div></div>`;
   if ($("#vote")) $("#vote").onsubmit = decide;
 }
@@ -460,7 +491,7 @@ function openLab() {
     "Run investigation",
     `<p>Choose a condition for a new shipment batch. The lab runs SQL in a disposable SQLite database. Spectator receives only the alert and database.</p>
  <form id="run"><label>Lab condition<select name="scenario">${options(scenarios, "schema")}</select></label>
- <p class="note">${icon("Cpu")}${guidance} The original six cases show recorded local Qwen results.</p>
+ <p class="note">${icon("Cpu")}${guidance}</p>
  <div class="buttons"><button class="btn primary">${icon("Play", 16)}Run now</button><span role="status" id="running"></span></div></form>`,
   );
   const form = $("#run");
@@ -482,14 +513,17 @@ function openLab() {
       if (!response.ok) throw Error();
       const result = await response.json();
       if (!result.report || !result.proposal) throw Error();
-      await update((data) => {
-        if (data.runs.length >= 60) throw Error("limit");
-        data.runs.push({
-          ...result,
-          number: ++data.counter,
-          created: new Date().toISOString(),
+      if (remote) {
+        await loadHosted();
+      } else
+        await update((data) => {
+          if (data.runs.length >= 60) throw Error("limit");
+          data.runs.push({
+            ...result,
+            number: ++data.counter,
+            created: new Date().toISOString(),
+          });
         });
-      });
       if (modal.contains(form) && modal.open) {
         modal.close();
         clearFilters();
@@ -499,9 +533,9 @@ function openLab() {
         inbox();
       }
       notify(
-        mode === "local" && result.report.usage.status !== "local model"
+        !result.report.usage.tools.length
           ? "Inspection completed with rules. The model was unavailable."
-          : "New investigation completed",
+          : "Investigation completed · " + source({ ...result, created: true }),
       );
     } catch (error) {
       status.textContent =
@@ -536,19 +570,39 @@ async function decide(e) {
   )
     return notify("Remove email addresses, credentials and long numbers.");
   try {
-    await update((data) => {
-      if (data.votes[c.case_id]) throw Error("conflict");
-      data.votes[c.case_id] = {
-        action,
-        status,
-        revision: c.revision,
-        reviewer,
-        note,
-        time: new Date().toISOString(),
-      };
-    });
+    if (remote) {
+      const res = await fetch("/api/lab", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          case_id: c.case_id,
+          decision: { revision: c.revision, action, reviewer, note },
+        }),
+      });
+      if (res.status === 409) {
+        await loadHosted();
+        throw Error("conflict");
+      }
+      if (!res.ok) throw Error("database");
+      await loadHosted();
+    } else
+      await update((data) => {
+        if (data.votes[c.case_id]) throw Error("conflict");
+        data.votes[c.case_id] = {
+          action,
+          status,
+          revision: c.revision,
+          reviewer,
+          note,
+          time: new Date().toISOString(),
+        };
+      });
     route();
-    notify("Decision recorded locally. No change applied.");
+    notify(
+      remote
+        ? "Decision saved to Supabase. No change applied."
+        : "Decision recorded locally. No change applied.",
+    );
   } catch (err) {
     sync();
     route();
@@ -678,9 +732,9 @@ document.addEventListener("click", (e) => {
     case "help":
       dialog(
         "How Spectator works",
-        "<h3>Inspect a signal</h3><p>Open a case and follow its timeline, hypotheses and cited records. Rows written compares actual output with prior average output.</p><h3>Run the pipeline</h3><p>Original cases replay recorded Qwen investigations. The lab creates a new synthetic run on demand using the same investigator. " +
+        "<h3>Inspect a signal</h3><p>Open a case and follow its timeline, hypotheses and cited records. Rows written compares actual output with prior average output.</p><h3>Run the pipeline</h3><p>The lab generates synthetic runs. The model selects a diagnostic read. Python checks the records and decides whether there is enough evidence to recommend a change. " +
           guidance +
-          "</p><h3>Review the proposal</h3><p>Approve, reject or send back a supported change. These demo decisions are local to this browser profile. They never execute. Export JSON or text for a complete package. Print saves the current view.</p>",
+          "</p><h3>Review the proposal</h3><p>Approve, reject or send back a supported change. Demo decisions are scoped to your browser. The sidebar identifies the storage mode. They never execute. Export JSON or text for a complete package. Print saves the current view.</p>",
       );
       break;
   }
@@ -691,15 +745,62 @@ document.addEventListener("keydown", (e) => {
 });
 window.onhashchange = route;
 window.addEventListener("storage", (e) => {
-  if (e.key === key) {
+  if (!remote && e.key === key) {
+    if (mode === "hosted") base = storeRead().initial || base;
     sync();
     route();
   }
 });
+async function loadHosted() {
+  const response = await fetch("/api/lab", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ inbox: "new" }),
+  });
+  if (!response.ok) throw Error();
+  const result = await response.json();
+  if (result.storage === "supabase") {
+    remote = true;
+    base = result.cases.map((c, i) => ({
+      ...c,
+      number: i + 1,
+      initial: i < 6,
+    }));
+    cases = base;
+    return;
+  }
+  if (!Array.isArray(result) || result.length !== 6) throw Error();
+  if (remote) throw Error();
+  const initial = result.map((c) => ({
+    ...c,
+    created: new Date().toISOString(),
+    initial: true,
+  }));
+  await update((data) => {
+    data.initial = initial;
+    data.counter = Math.max(initial.length, data.counter);
+  });
+  base = initial;
+}
 async function start() {
   try {
-    const result = await fetch("/cases.json");
-    base = await result.json();
+    if (mode === "hosted") {
+      main.innerHTML =
+        "<h1>Investigations</h1><p>Running six shipment batches and checking the evidence…</p>";
+      const config = await (
+        await fetch("/api/lab", { cache: "no-store" })
+      ).json();
+      const stored = storeRead().initial;
+      if (config.supabase || !stored) await loadHosted();
+      else base = stored;
+      guidance = config.gemini
+        ? "New runs request Gemini 3.5 Flash-Lite. MiniLM handles the initial inbox and any fallback."
+        : "MiniLM selects a diagnostic check on Vercel for each fresh investigation. Python verifies the evidence.";
+    } else {
+      const result = await fetch("/cases.json");
+      base = await result.json();
+      guidance = "The first six cases replay recorded Qwen runs. " + guidance;
+    }
     sync();
     route();
   } catch {
