@@ -13,11 +13,11 @@ Search the inbox, filter by severity, open a case and inspect the dependency pat
 
 | Mode | How to open | Investigation mode |
 |---|---|---|
-| [Hosted dashboard](https://spectator-ops.vercel.app) | Open the link | Six new MiniLM investigations per initial workspace. User-triggered runs try Gemini when configured, otherwise use live MiniLM. |
+| [Hosted dashboard](https://spectator-ops.vercel.app) | Open the link | Six new MiniLM investigations per initial workspace. Choose **Run investigation** and **Run now** to request Gemini 3.5 Flash-Lite. MiniLM takes over if Gemini is unavailable. |
 | Local dashboard | `python3 -m spectator.dashboard` | Recorded Qwen examples. New cases try local Ollama, with an explicit rules fallback. Use `--offline` to skip inference. |
 | Local investigation viewer | `python3 -m spectator` | Six new runs with the optional model and server-side review checks. Also accepts an independent database and alert. |
 
-The dashboard uses synthetic data. See the [hosted AI trace](examples/hosted-inbox.json), [provider setup](docs/HOSTING.md) and [usage declaration](docs/USAGE.md). By default, decisions and fresh cases persist in browser storage on the current device and origin. They are demonstration records with self-declared aliases, without shared accounts or tamper-proof audit storage. Export before clearing site data. The separate local viewer keeps review decisions in memory for one server session. Neither interface applies changes.
+The dashboard uses synthetic data. See the [live Gemini example](examples/gemini-live.json), [MiniLM inbox trace](examples/hosted-inbox.json), [provider setup](docs/HOSTING.md) and [usage declaration](docs/USAGE.md). By default, decisions and fresh cases persist in browser storage on the current device and origin. They are demonstration records with self-declared aliases, without shared accounts or tamper-proof audit storage. Export before clearing site data. The separate local viewer keeps review decisions in memory for one server session. Neither interface applies changes.
 
 ## Level 2 submission
 
