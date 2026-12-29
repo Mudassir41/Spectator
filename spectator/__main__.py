@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import argparse
 import json
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from .api import server
+from .review import Reviews
 from pathlib import Path
 import sqlite3
 import sys
@@ -41,33 +42,20 @@ def demo(enabled=True):
     return reports
 
 
-def render(reports):
-    data = json.dumps(reports, ensure_ascii=True, allow_nan=False).replace("<", r"\u003c")
-    return Path(__file__).with_name("report.html").read_text(encoding="utf-8").replace(
-        "/*CASE_DATA*/[]", data
-    )
+def render(reports, packages=None):
+    if packages is None:
+        packages = Reviews(reports).snapshot()
+    template = Path(__file__).with_name("report.html").read_text(encoding="utf-8")
+    import re
+    values = {"CASE_DATA": reports, "PACKAGES": packages}
+    return re.sub(r"/\*(CASE_DATA|PACKAGES)\*/\[\]", lambda m: json.dumps(
+        values[m[1]], ensure_ascii=True, allow_nan=False).replace("<", r"\u003c"), template)
 
 
-def serve(page, port):
-    # Serve one immutable page from memory. There is no file browser or command endpoint.
-    payload = page.encode()
-
-    class Handler(BaseHTTPRequestHandler):
-        def do_GET(self):
-            if self.path != "/":
-                self.send_error(404)
-                return
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Content-Length", str(len(payload)))
-            self.end_headers()
-            self.wfile.write(payload)
-
-    with ThreadingHTTPServer(("127.0.0.1", port), Handler) as server:
-        print(f"Spectator is ready at http://127.0.0.1:{server.server_port}/", flush=True)
-        server.serve_forever()
+def serve(cases, port):
+    with server(Reviews(cases), port, lambda items: render(cases, items)) as http:
+        print(f"Spectator is ready at http://127.0.0.1:{http.server_port}/", flush=True)
+        http.serve_forever()
 
 
 def main():
@@ -96,7 +84,7 @@ def main():
         with args.html.open("x", encoding="utf-8") as stream:
             stream.write(render(cases))
     if not args.html and not args.json:
-        serve(render(cases), args.port)
+        serve(cases, args.port)
 
 
 if __name__ == "__main__":

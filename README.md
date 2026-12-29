@@ -1,11 +1,30 @@
 # Spectator
 
 **Read-only incident investigation for shipment data pipelines**
-IITM FedEx SMART Center Hackathon · Level 1
+IITM FedEx SMART Center Hackathon · Levels 1 and 2
 
 A monitor reports zero rows against a minimum of 20. Did the shipment transform fail, or did the monitor look in the wrong time window? Spectator checks the rows actually written, traces the job's dependencies and tests competing explanations. Every finding links to a record collected during that investigation.
 
-[Presentation](docs/Spectator.pdf) · [Technical design](docs/Design.pdf) · [Six recorded investigations](examples/investigations.json) · [Usage declaration](docs/USAGE.md)
+## Level 2 submission
+
+| Deliverable | Open |
+|---|---|
+| Presentation and walkthrough | [Google Slides](https://docs.google.com/presentation/d/1wZNOmufVYl-KEohdRPgAKXXwOi-CriTcRO8PJj081gk/edit?usp=sharing) · [Slides PDF](docs/Level2-Slides.pdf) · [66-second captioned demo](https://drive.google.com/file/d/1OXyrJLdCfHt3RGm58lRACHVkD4P5pxat/view) · [Live demo guide](docs/DEMO.md) |
+| System design | [Two-page PDF](docs/Level2-Design.pdf) · [Review API](docs/LEVEL2.md) · [Input format](docs/INPUT.md) |
+| Approval packages | [Case 01 in JSON](examples/approval/spectator-approval-01.json) · [Case 01 in text](examples/approval/spectator-approval-01.txt) · [All six pairs](examples/approval/) |
+| Investigation traces | [Level 2 run](examples/level2-live.json) · [Original run used for sample packages](examples/investigations.json) |
+| Model and tool use | [Versions, prompts, settings, counts and services](docs/USAGE.md) |
+
+The captioned walkthrough shows a local offline session with demonstration decisions. The model-guided traces come from a separate run. In both modes the investigator only reads the target. The review service records a decision in memory and never applies the suggested change.
+
+## Try the review workflow
+
+From a checkout with Python 3.10+ and SQLite, run **`python3 -m spectator --offline`**. No packages, API keys or model download are required for this path. Use the printed URL. For local model selection, follow the setup below.
+
+1. Compare the first two cases. Inspect the cited records before deciding whether to change the query or the monitor.
+2. Review scope, impact, risks, validation and rollback. Enter an alias and reason, then approve, reject or send back. This ends the review without applying any changes.
+3. Download the approval package as JSON and readable text before closing the server. Decisions survive a page reload but expire on process exit. A standalone HTML export is for reading only.
+4. Try the missing-logs case. The system should explain why it cannot recommend a repair.
 
 ## Run it
 
@@ -64,4 +83,4 @@ The suite exercises fresh pipelines and a separately constructed commerce datase
 
 ## Scope
 
-This submission investigates the latest row-count signal on a local SQLite pipeline. Generic lineage and record checks can localize additional failures that meet the input contract. A new backend needs an adapter. A novel mechanism may remain unresolved. Confidence is an evidence grade, not a calibrated probability. The local report is a snapshot. Level 2 approval and remediation are outside this implementation.
+This submission investigates the latest row-count signal on a local SQLite pipeline. Generic lineage and record checks can localize additional failures that meet the input contract. A new backend needs an adapter. A novel mechanism may remain unresolved. Confidence is an evidence grade, not a calibrated probability. The local report is a snapshot. Approval is advisory. There is no execution endpoint or automated remediation.

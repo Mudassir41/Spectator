@@ -2,33 +2,45 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Spectator · Investigations</title>
 <style>
-:root{--ink:#0b303b;--line:#d6e3e3;--muted:#4e696f;--teal:#006959;--light:#e1f4ef;--bg:#f4f8f7;--orange:#963907}
+:root{--ink:#1b2a41;--line:#c5d0dc;--muted:#4d6178;--steel:#2f5d8c;--ice:#d9e4f0;--bg:#eef2f6;--card:#f8fafc;--silver:#e4ebf2;--hot:#8a3048;--hotbg:#f4e4e8;--warn:#6a4b16;--warnbg:#f3ead4;--ok:#1f4f6d;--focus:#2f5d8c}
 *{box-sizing:border-box}
 body{margin:0;font:15px/1.53 system-ui,sans-serif;color:var(--ink);background:var(--bg)}
-header{background:var(--ink);color:white}
+header{background:var(--ink);color:#f4f7fb}
 header>div,main{max-width:1380px;padding:0 4%;margin:auto}
 header>div,.flex{display:flex;align-items:center;justify-content:space-between;gap:16px}
-header>div{height:72px}
+header>div{min-height:72px;padding-top:12px;padding-bottom:12px}
 .brand{display:flex;align-items:center;gap:12px;font-size:24px;font-weight:700;letter-spacing:-1px}
-.lock{font-size:13px;color:#b4eddd;display:flex;gap:8px;align-items:center}
-button,select{font:inherit;color:inherit;background:transparent;cursor:pointer}
-button:focus-visible,select:focus-visible{outline:3px solid #00a585;outline-offset:3px}
+.lock{font-size:13px;color:#c5d6ea;display:flex;gap:8px;align-items:center}
+button,select,input,textarea{font:inherit;color:inherit}
+button,select{background:transparent;cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #7ea0c4;outline-offset:3px}
 button{border:none;padding:0}
-h1,h2,p{margin:0}h1{font-size:clamp(21px,2.5vw,33px);line-height:1.22;letter-spacing:-.9px;overflow-wrap:anywhere}
+button:disabled,input:disabled,textarea:disabled{cursor:not-allowed;opacity:.62}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(21px,2.5vw,33px);line-height:1.22;letter-spacing:-.9px;overflow-wrap:anywhere}
 h2{font-size:19px;letter-spacing:-.4px;margin-bottom:12px}
+h3{font-size:15px;margin:14px 0 6px}
 small,.caption{color:var(--muted);font-size:13px}
 .tools{display:flex;gap:12px;flex-wrap:wrap;justify-content:space-between;align-items:center;margin:23px 0}
-select,.download{border-radius:7px;padding:8px 13px;font-size:14px;font-weight:600}
-select{border:1px solid #a8bebe;background:white;max-width:100%}
-.download{background:var(--teal);color:white}
+.toolset{display:flex;gap:8px;flex-wrap:wrap}
+select,.download,.quiet,.act{border-radius:7px;padding:8px 13px;font-size:14px;font-weight:600}
+select,input,textarea{border:1px solid #9aadc0;background:white;max-width:100%}
+input,textarea{border-radius:7px;padding:8px 11px;width:100%}
+textarea{min-height:84px;resize:vertical}
+.download,.act.approve{background:var(--steel);color:white}
+.quiet,.act{border:1px solid #9aadc0;background:white;color:var(--ink)}
+.act.reject{border-color:#b78490;color:var(--hot)}
 .grid{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(300px,1fr);gap:20px;align-items:start}
-.block{padding:22px 25px;border:1px solid var(--line);border-radius:12px;background:white;margin-bottom:18px;overflow-wrap:anywhere;min-width:0}
-.overview{border-top:4px solid var(--teal)}
-.badge{font:600 12px system-ui,sans-serif;display:inline-block;padding:4px 9px;border-radius:5px;background:var(--light);color:var(--teal);text-transform:capitalize}
-.hot{background:#ffebdf;color:var(--orange)}.uncertain{background:#f1edfd;color:#5d4698}
+.block{padding:22px 25px;border:1px solid var(--line);border-radius:12px;background:var(--card);margin-bottom:18px;overflow-wrap:anywhere;min-width:0}
+.overview{border-top:4px solid var(--steel)}
+.review{border-top:4px solid #7f93a8;background:linear-gradient(180deg,#f4f7fb,var(--card))}
+.badge{font:600 12px system-ui,sans-serif;display:inline-block;padding:4px 9px;border-radius:5px;background:var(--ice);color:var(--steel);text-transform:capitalize}
+.hot{background:var(--hotbg);color:var(--hot)}.uncertain{background:#e4e8f4;color:#3d4d7a}
+.pending{background:#dce8f4;color:#1e4a73}.withheld{background:var(--warnbg);color:var(--warn)}
+.approved{background:#dce8ef;color:var(--ok)}.rejected{background:var(--hotbg);color:var(--hot)}
+.sent_back{background:#e7e3ef;color:#4a3d6b}
 .label{font:600 11px system-ui;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted)}
 .stack{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .lead{font-size:17px;margin-top:13px}
@@ -36,33 +48,54 @@ select{border:1px solid #a8bebe;background:white;max-width:100%}
 #facts strong{display:block;font-size:15px;text-transform:capitalize}
 .tabs{display:flex;gap:21px;border-bottom:1px solid var(--line);margin-bottom:16px;overflow:auto}
 .tabs button{padding:1px 0 11px;white-space:nowrap;color:var(--muted);border-bottom:3px solid transparent;font-weight:600;font-size:14px}
-.tabs .selected{border-color:var(--teal);color:var(--teal)}
+.tabs .selected{border-color:var(--steel);color:var(--steel)}
 .row{padding:14px 0;border-bottom:1px solid var(--line)}
 .row:last-child{border:0;padding-bottom:0}
-.row p,.reason{margin-top:5px;font-size:14px;color:#294c55}
-.ref{font:12px ui-monospace,monospace;color:var(--teal);background:var(--light);padding:4px 7px;border-radius:4px;margin:7px 4px 0 0}
-.ref:hover{background:#bfe9dd}
+.row p,.reason{margin-top:5px;font-size:14px;color:#31465c}
+.ref{font:12px ui-monospace,monospace;color:var(--steel);background:var(--ice);padding:4px 7px;border-radius:4px;margin:7px 4px 0 0}
+.ref:hover{background:#c5d6ea}
 code,time,pre{font:13px/1.6 ui-monospace,monospace}
-pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);padding:14px;border-radius:7px}
-.rail{border-left:1px solid #c6d9d7;margin-left:6px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--silver);padding:14px;border-radius:7px}
+.rail{border-left:1px solid #b7c5d4;margin-left:6px}
 .point{padding:2px 0 17px 20px;position:relative}
-.point:before{content:"";position:absolute;left:-5px;top:8px;border-radius:50%;background:#048175;width:9px;height:9px;box-shadow:0 0 0 3px #fff}
+.point:before{content:"";position:absolute;left:-5px;top:8px;border-radius:50%;background:#4d7399;width:9px;height:9px;box-shadow:0 0 0 3px var(--card)}
 .metric{display:grid;grid-template-columns:1fr 64px 64px;gap:9px;padding:9px 0;border-bottom:1px solid var(--line);font-size:13px;align-items:center}
 .metric>*:nth-child(n+2){text-align:right;font-variant-numeric:tabular-nums}
 .metric b{font-size:15px}
 .metric:last-child{border:0}
-.bar{height:5px;border-radius:3px;background:#e3eeee;margin-top:8px;overflow:hidden}
-.bar div{height:100%;background:#08806c}
-#gap{color:#674414;background:#fff5da;border-radius:6px;margin-top:12px;padding:10px 14px;font-size:14px}
-#gap:empty{display:none}
-dialog{width:min(570px,92%);border:0;border-radius:12px;box-shadow:0 20px 70px #0129;color:var(--ink);padding:25px}
-dialog::backdrop{background:#03272d80}
+.bar{height:5px;border-radius:3px;background:#d5dee8;margin-top:8px;overflow:hidden}
+.bar div{height:100%;background:#4d7399}
+#gap,.notice,.withheld-box,.livebox{border-radius:6px;margin-top:12px;padding:10px 14px;font-size:14px}
+#gap{color:var(--warn);background:var(--warnbg)}
+#gap:empty,.notice:empty,.review-msg:empty{display:none}
+.notice{color:#1e3d5c;background:var(--ice)}
+.withheld-box{color:var(--warn);background:var(--warnbg)}
+.livebox{color:#1e3d5c;background:#e7eef6}
+.review-grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(260px,1fr);gap:22px;margin-top:16px}
+.review-msg{margin-top:12px;padding:10px 14px;border-radius:6px;background:#f4e4e8;color:var(--hot);font-size:14px}
+.fields{display:grid;gap:10px;margin-top:12px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.hist{padding:10px 0;border-bottom:1px solid var(--line)}
+.hist:last-child{border:0}
+ul.clean{margin:6px 0 0;padding-left:18px}
+ul.clean li{margin:3px 0}
+dialog{width:min(570px,92%);border:0;border-radius:12px;box-shadow:0 20px 70px #1b2a4180;color:var(--ink);padding:25px;background:var(--card)}
+dialog::backdrop{background:#1b2a4180}
 #close{font-size:24px}
-@media(max-width:850px){.grid{display:block}.block{padding:18px}.tabs{gap:16px}.tools{margin:15px 0}.flex{flex-wrap:wrap}.brand{font-size:21px}.lock{font-size:12px}}
+@media(max-width:850px){.grid,.review-grid{display:block}.block{padding:18px}.tabs{gap:16px}.tools{margin:15px 0}.flex{flex-wrap:wrap}.brand{font-size:21px}.lock{font-size:12px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
 </style>
-<header><div><div class="brand"><svg aria-hidden="true" width="34" height="34" viewBox="0 0 40 40" fill="none" stroke="#86e3cc" stroke-width="2.6"><circle cx="20" cy="20" r="16"/><circle cx="20" cy="20" r="9"/><circle cx="20" cy="20" r="2" fill="#86e3cc"/></svg>Spectator</div><div class="lock"><svg aria-hidden="true" width="16" height="18" stroke="currentColor" stroke-width="1.7" fill="none"><rect x="2" y="7" width="12" height="9" rx="2"/><path d="M5 7V5a3 3 0 016 0v2"/></svg>Read-only investigation</div></div></header>
+<header><div><div class="brand"><svg aria-hidden="true" width="34" height="34" viewBox="0 0 40 40" fill="none" stroke="#b7c9de" stroke-width="2.6"><circle cx="20" cy="20" r="16"/><circle cx="20" cy="20" r="9"/><circle cx="20" cy="20" r="2" fill="#b7c9de"/></svg>Spectator</div><div class="lock" id="mode"><svg aria-hidden="true" width="16" height="18" stroke="currentColor" stroke-width="1.7" fill="none"><rect x="2" y="7" width="12" height="9" rx="2"/><path d="M5 7V5a3 3 0 016 0v2"/></svg><span id="mode-label">Read-only investigation</span></div></div></header>
 <main>
-<div class="tools"><select id="cases" aria-label="Choose investigation"></select><button class="download" id="save">Export JSON ↓</button></div>
+<div class="tools"><select id="cases" aria-label="Choose investigation"></select><div class="toolset"><button class="quiet" id="save-pack" hidden>Approval JSON ↓</button><button class="quiet" id="save-text" hidden>Approval text ↓</button><button class="download" id="save">Export JSON ↓</button></div></div>
+<section class="block review" id="review" hidden aria-labelledby="review-title">
+<div class="stack" id="review-status"></div>
+<h2 id="review-title" style="margin-top:13px">Level 2 human review</h2>
+<p class="notice">Advisory only. Spectator records a human decision for this proposal. It does not execute changes, write to the pipeline, or apply any remediation.</p>
+<p id="review-mode" class="caption" style="margin-top:10px"></p>
+<div id="review-body"></div>
+<p id="review-msg" class="review-msg" role="status" aria-live="polite"></p>
+</section>
 <div class="grid">
 <div>
 <section class="block overview" aria-live="polite">
@@ -82,6 +115,7 @@ dialog::backdrop{background:#03272d80}
 <script>
 'use strict';
 const reports=/*CASE_DATA*/[];
+const packages=/*PACKAGES*/[];
 const el=id=>document.getElementById(id);
 const make=(tag,text,parent,cls='')=>{
   const n=document.createElement(tag);n.textContent=text;n.className=cls;parent.append(n);return n;
@@ -89,17 +123,268 @@ const make=(tag,text,parent,cls='')=>{
 const fmt=x=>String(x).replaceAll('_',' ');
 const serial=i=>String(i+1).padStart(2,'0');
 const badge=(s,p)=>make('span',fmt(s),p,'badge '+(['incident','failed','impacted','degraded','high'].includes(s)?'hot':['unknown','inconclusive'].includes(s)?'uncertain':''));
-const time=t=>String(t).replace('T',' ').replace('Z',' UTC');
-let r,tab='Findings';
+const time=t=>String(t??'').replace('T',' ').replace(/Z$/,' UTC').replace(/\+00:00$/,' UTC');
+const list=x=>Array.isArray(x)?x:[];
+const text=x=>x==null?'':String(x);
+const live=location.protocol==='http:'&&location.hostname==='127.0.0.1';
+const packAt=i=>Array.isArray(packages)?packages[i]:null;
+let r,tab='Findings',reviewSeq=0,busy=false,reviewerName='',reviewNote='';
+function currentIndex(){return Number(el('cases').value)||0}
+function currentPack(){return packAt(currentIndex())}
+function evidenceOf(id){
+ const pools=[list(r&&r.evidence),list(currentPack()&&currentPack().report&&currentPack().report.evidence)];
+ for(const pool of pools){const ev=pool.find(e=>e&&e.id===id);if(ev)return ev}
+ return null;
+}
 function show(id){
- const ev=r.evidence.find(e=>e.id===id);if(!ev)return;
+ const ev=evidenceOf(id);if(!ev)return;
  el('source').textContent=ev.id+' · '+ev.source;el('when').textContent=time(ev.time);
  el('excerpt').textContent=ev.excerpt;el('reader').showModal();
 }
 function refs(parent,item){
- for(const id of item.evidence_ids){
+ for(const id of list(item&&item.evidence_ids)){
   const b=make('button',id.replace('ev_','E'),parent,'ref');
-  b.title='View '+(r.evidence.find(e=>e.id===id)?.source||'record');b.onclick=()=>show(id);
+  b.type='button';
+  b.title='View '+((evidenceOf(id)||{}).source||'record');b.onclick=()=>show(id);
+ }
+}
+function cite(parent,ids){
+ const wrap=make('div','',parent,'stack');
+ const fake={evidence_ids:list(ids)};
+ refs(wrap,fake);
+ if(!fake.evidence_ids.length)make('span','No citations attached.',wrap,'caption');
+}
+function fillList(parent,items,empty){
+ const values=list(items).map(text).filter(Boolean);
+ if(!values.length){make('p',empty,parent,'caption');return}
+ const ul=document.createElement('ul');ul.className='clean';parent.append(ul);
+ for(const item of values)make('li',item,ul);
+}
+function download(name,body,type){
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([body],{type}));
+ a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+function reportOf(pkg){return (pkg&&pkg.report&&typeof pkg.report==='object')?pkg.report:r}
+function approvalPayload(pkg){
+ const report=reportOf(pkg)||{};
+ return {
+  advisory:'Advisory only. This package records a human review. Spectator does not execute changes.',
+  case_id:text(pkg.case_id),
+  revision:pkg.revision,
+  status:text(pkg.status),
+  proposal:pkg.proposal||{},
+  history:list(pkg.history),
+  report,
+  trace:list(report.trace),
+  citations:list(report.evidence)
+ };
+}
+function approvalText(pkg){
+ const data=approvalPayload(pkg),p=data.proposal||{},report=data.report||{};
+ const lines=[
+  'SPECTATOR APPROVAL PACKAGE',
+  data.advisory,
+  '',
+  'Case: '+data.case_id,
+  'Revision: '+text(data.revision),
+  'Status: '+fmt(data.status),
+  '',
+  'PROPOSAL',
+  'Eligible: '+(p.eligible?'yes':'no'),
+  'Reason: '+text(p.reason),
+  'Change: '+text(p.change),
+  'Impact: '+text(p.impact),
+  'Rollback trigger: '+text(p.rollback_trigger),
+  'Scope: '+list(p.scope).join('; '),
+  'Risks: '+list(p.risks).join('; '),
+  'Prerequisites: '+list(p.prerequisites).join('; '),
+  'Validation: '+list(p.validation).join('; '),
+  'Rollback steps: '+list(p.rollback_steps).join('; '),
+  'Evidence IDs: '+list(p.evidence_ids).join(', '),
+  'Missing: '+list(p.missing).join('; '),
+  '',
+  'REPORT',
+  'Disposition: '+text(report.disposition),
+  'Resource: '+text(report.resource),
+  'Summary: '+text(report.summary),
+  'Root cause: '+text(report.root_cause),
+  'Confidence: '+text(report.confidence),
+  '',
+  'USAGE',
+  'Planner: '+text(report.usage?.status)+' / '+text(report.usage?.model),
+  'Tokens in / out: '+text(report.usage?.input_tokens)+' / '+text(report.usage?.output_tokens),
+  'Diagnostic checks: '+text(report.usage?.tool_calls),
+  '',
+  'CLAIMS',
+  ...list(report.claims).map(c=>text(c.text)+' ['+list(c.evidence_ids).join(', ')+']'),
+  '',
+  'TIMELINE',
+  ...list(report.timeline).map(t=>time(t.time)+' '+text(t.event)+' ['+list(t.evidence_ids).join(', ')+']'),
+  '',
+  'TRACE'
+ ];
+ list(data.trace).forEach((step,i)=>{
+  lines.push(serial(i)+'  '+fmt(step.tool)+'  ['+text(step.status)+']');
+  lines.push(text(step.purpose));
+  lines.push('Citations: '+list(step.evidence_ids).join(', '));
+ });
+ if(!list(data.trace).length)lines.push('No trace recorded.');
+ lines.push('','CITATIONS');
+ for(const ev of list(data.citations)){
+  lines.push(text(ev.id)+' · '+text(ev.source)+' · '+time(ev.time));
+  lines.push(text(ev.excerpt));
+  lines.push('');
+ }
+ if(!list(data.citations).length)lines.push('No citations recorded.');
+ lines.push('REVIEW HISTORY');
+ for(const item of list(data.history)){
+  lines.push('Revision '+text(item.revision)+' · '+fmt(item.action)+' · '+text(item.reviewer)+' · '+time(item.time));
+  lines.push(text(item.note));
+ }
+ if(!list(data.history).length)lines.push('No review decisions recorded.');
+ return lines.map(line=>line.endsWith(': ')?line+'None':line).join('\n');
+}
+function setMsg(msg){el('review-msg').textContent=msg||''}
+function isPack(x){return x&&typeof x==='object'&&typeof x.case_id==='string'&&x.proposal&&typeof x.proposal==='object'}
+function reviewUrl(id){return '/api/reviews/'+encodeURIComponent(id)}
+async function readJson(res){
+ try{return await res.json()}catch(err){return {error:'The review service returned an unreadable response.'}}
+}
+function applyPack(idx,data){
+ if(!isPack(data)||!Array.isArray(packages))return false;
+ const current=packages[idx];
+ if(current&&current.case_id&&data.case_id!==current.case_id)return false;
+ packages[idx]=data;return true;
+}
+async function refreshPack(idx,caseId,token,prefix){
+ try{
+  const res=await fetch(reviewUrl(caseId),{headers:{'Accept':'application/json'}});
+  const data=await readJson(res);
+  if(!res.ok||(data&&data.error)){
+   if(token===reviewSeq&&currentIndex()===idx)setMsg(text((data&&data.error)||prefix||'Could not refresh this review package.'));
+   return;
+  }
+  if(applyPack(idx,data)&&token===reviewSeq&&currentIndex()===idx){
+   renderReview();
+   setMsg((prefix?prefix+' ':'')+'Latest package loaded. The decision was not retried.');
+  }
+ }catch(err){
+  if(token===reviewSeq&&currentIndex()===idx)setMsg(prefix||'Could not refresh this review package.');
+ }
+}
+async function submitDecision(action){
+ const idx=currentIndex(),pkg=currentPack();
+ if(!live||busy||!pkg||pkg.status!=='pending'||!pkg.case_id)return;
+ const reviewer=el('reviewer').value.trim(),note=el('note').value.trim();
+ reviewerName=reviewer;reviewNote=note;
+ if(!reviewer||!note){setMsg('Enter a reviewer alias and a required note before recording a decision.');return}
+ if(reviewer.length>64||note.length>500){setMsg('Use a reviewer alias up to 64 characters and a note up to 500.');return}
+ const token=++reviewSeq,caseId=pkg.case_id;
+ busy=true;renderReview();setMsg('Recording decision…');
+ try{
+  const res=await fetch(reviewUrl(caseId),{
+   method:'POST',
+   headers:{'Content-Type':'application/json','Accept':'application/json','X-Spectator':'review'},
+   body:JSON.stringify({revision:pkg.revision,action,reviewer,note})
+  });
+  const data=await readJson(res);
+  if(res.status===409){
+   const msg=text((data&&data.error)||'Review unavailable or outdated.');
+   if(token===reviewSeq&&currentIndex()===idx)setMsg(msg);
+   await refreshPack(idx,caseId,token,msg);
+   return;
+  }
+  if(!res.ok||(data&&typeof data.error==='string')){
+   const msg=res.status===403?'Use the printed local address to record a review.'
+    :res.status===404?'Unknown session or case. Reload the page.'
+    :text((data&&data.error)||'Check the decision, reviewer alias and note.');
+   if(token===reviewSeq&&currentIndex()===idx)setMsg(msg);
+   return;
+  }
+  if(!applyPack(idx,data)){
+   if(token===reviewSeq&&currentIndex()===idx)setMsg('The review service did not return an updated package.');
+   return;
+  }
+  if(token===reviewSeq&&currentIndex()===idx){reviewNote='';setMsg('Decision recorded. This remains advisory only.');renderReview()}
+ }catch(err){
+  if(token===reviewSeq&&currentIndex()===idx)setMsg('The decision could not be sent. Check the local viewer and try again.');
+ }finally{
+  busy=false;
+  if(currentIndex()===idx)renderReview();
+ }
+}
+function renderReview(){
+ const section=el('review'),body=el('review-body'),pkg=currentPack();
+ const hasPacks=Array.isArray(packages)&&packages.some(Boolean);
+ section.hidden=!hasPacks;
+ el('save-pack').hidden=!pkg;el('save-text').hidden=!pkg;
+ el('mode-label').textContent=hasPacks?'Advisory review · no execution':'Read-only investigation';
+ if(!hasPacks){body.replaceChildren();return}
+ body.replaceChildren();
+ el('review-status').replaceChildren();
+ if(!pkg){
+  make('p','No review package is available for this case.',body);
+  el('review-mode').textContent='';
+  return;
+ }
+ const status=text(pkg.status)||'unknown';
+ make('span',fmt(status),el('review-status'),'badge '+status);
+ make('span','Case '+text(pkg.case_id)+' · revision '+text(pkg.revision),el('review-status'),'caption');
+ el('review-mode').textContent=live
+  ?(status==='pending'?'This package is pending. A named reviewer must record an explicit decision with a note.':'Only a pending package can receive a decision.')
+  :'Decisions are disabled in this saved file. Open the local viewer on 127.0.0.1 to record a review. Package downloads still work.';
+ const grid=make('div','',body,'review-grid');
+ const left=make('div','',grid),right=make('div','',grid);
+ const p=pkg.proposal||{};
+ make('h3','Proposal',left);
+ make('p',p.eligible?'This proposal is eligible for human review.':'This proposal is withheld from approval.',left,'lead');
+ if(status==='withheld'||!p.eligible){
+  const box=make('div','',left,'withheld-box');
+  make('strong','Withheld',box);
+  make('p',text(p.reason)||'The proposal was withheld because required proof is missing or insufficient.',box);
+  fillList(box,p.missing,'No additional missing-proof notes.');
+ }else{
+  make('p',text(p.reason),left,'reason');
+ }
+ make('h3','Proposed change',left);make('p',text(p.change)||'No change proposed.',left);
+ make('h3','Scope',left);fillList(left,p.scope,'No scope listed.');
+ make('h3','Impact',left);make('p',text(p.impact)||'No impact statement.',left);
+ make('h3','Risks',left);fillList(left,p.risks,'No risks listed.');
+ make('h3','Prerequisites',left);fillList(left,p.prerequisites,'No prerequisites listed.');
+ make('h3','Validation',left);fillList(left,p.validation,'No validation checks listed.');
+ make('h3','Rollback trigger',left);make('p',text(p.rollback_trigger)||'No rollback trigger.',left);
+ make('h3','Rollback steps',left);fillList(left,p.rollback_steps,'No rollback steps listed.');
+ make('h3','Evidence',left);cite(left,p.evidence_ids);
+ if(status!=='withheld'&&p.eligible){make('h3','Missing proof',left);fillList(left,p.missing,'None recorded.')}
+ make('h3','Review history',right);
+ const history=list(pkg.history);
+ if(!history.length)make('p','No decisions recorded yet.',right,'caption');
+ for(const item of history){
+  const row=make('div','',right,'hist');
+  make('strong',fmt(item.action)+' · revision '+text(item.revision),row);
+  make('div',text(item.reviewer)+' · '+time(item.time),row,'caption');
+  make('p',text(item.note),row,'reason');
+ }
+ if(live&&status==='pending'){
+  const box=make('div','',right,'livebox');
+  make('strong','Record a decision',box);
+  make('p','Buttons record approve, reject, or send back. They do not execute the proposal. Do not paste credentials into the note.',box,'caption');
+  const fields=make('div','',box,'fields');
+  const labR=make('label','Reviewer',fields);labR.htmlFor='reviewer';
+  const reviewer=document.createElement('input');reviewer.id='reviewer';reviewer.name='reviewer';
+  reviewer.autocomplete='name';reviewer.required=true;reviewer.maxLength=64;reviewer.value=reviewerName;reviewer.disabled=busy;
+  reviewer.oninput=()=>{reviewerName=reviewer.value};fields.append(reviewer);
+  const labN=make('label','Note (required)',fields);labN.htmlFor='note';
+  const note=document.createElement('textarea');note.id='note';note.name='note';note.required=true;note.maxLength=500;note.disabled=busy;note.value=reviewNote;
+  note.oninput=()=>{reviewNote=note.value};fields.append(note);
+  const actions=make('div','',box,'actions');
+  for(const [action,label,cls] of [['approve','Approve','act approve'],['reject','Reject','act reject'],['send_back','Send back','act']]){
+   const b=make('button',label,actions,cls);b.type='button';b.disabled=busy;b.onclick=()=>submitDecision(action);
+  }
+ }else if(!live){
+  make('p','Decision controls stay off in a static file.',right,'caption');
+ }else{
+  make('p','Decision controls are available only while this package is pending.',right,'caption');
  }
 }
 function details(){
@@ -155,16 +440,17 @@ function view(){
  }
  if(u.tools.length)make('p','Model selections · '+u.tools.join(', '),el('usage'),'reason');
  details();
+ renderReview();
 }
 for(const name of ['Findings','Timeline','Hypotheses','Tool calls','Evidence']){
- const b=make('button',name,el('tabs'));b.onclick=()=>{tab=name;details()};
+ const b=make('button',name,el('tabs'));b.type='button';b.onclick=()=>{tab=name;details()};
 }
 reports.forEach((c,i)=>make('option','Case '+serial(i)+'  /  '+fmt(c.disposition)+'  /  '+fmt(c.failure_domain||c.domain),el('cases')).value=i);
-el('cases').onchange=view;el('close').onclick=()=>el('reader').close();
-el('save').onclick=()=>{
- const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(r,null,2)],{type:'application/json'}));
- a.download='spectator-case-'+serial(el('cases').selectedIndex)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
-};
+el('cases').onchange=()=>{reviewSeq++;busy=false;reviewNote='';setMsg('');view()};
+el('close').onclick=()=>el('reader').close();
+el('save').onclick=()=>download('spectator-case-'+serial(el('cases').selectedIndex)+'.json',JSON.stringify(r,null,2),'application/json');
+el('save-pack').onclick=()=>{const pkg=currentPack();if(pkg)download('spectator-approval-'+serial(currentIndex())+'.json',JSON.stringify(approvalPayload(pkg),null,2),'application/json')};
+el('save-text').onclick=()=>{const pkg=currentPack();if(pkg)download('spectator-approval-'+serial(currentIndex())+'.txt',approvalText(pkg),'text/plain')};
 view();
 </script>
 </html>

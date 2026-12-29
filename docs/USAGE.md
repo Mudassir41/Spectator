@@ -26,3 +26,9 @@ The [planner module](../spectator/planner.py) contains the complete system promp
 ## Attribution
 
 [Python](https://www.python.org/) and [SQLite](https://sqlite.org/) provide the runtime. [Ollama](https://github.com/ollama/ollama) serves the optional local model. [Qwen2.5-VL](https://github.com/QwenLM/Qwen2.5-VL) is from the Qwen team. The respective licenses, including the [model license](https://huggingface.co/Qwen/Qwen2.5-VL-3B-Instruct/blob/main/LICENSE), govern those separate components.
+
+## Level 2 package provenance
+
+The [sample approval packages](../examples/approval/) replay the six investigations above through the local recommendation policy. The replay made zero additional model requests and zero additional diagnostic reads. The usage values inside each report describe the original investigation. Package IDs are generated for the session. No human votes were fabricated. The first four proposals await review and the final two are withheld. Exporting and recording a review require no external service. Live runs report their own counts.
+
+A [fresh Level 2 verification run](../examples/level2-live.json) on 29 December also used the local model for all six cases. It recorded 6 requests, 880 input tokens, 18 output tokens and 42 diagnostic checks. Treat these as a separate run. The review stage yielded four pending proposals and two withheld cases.

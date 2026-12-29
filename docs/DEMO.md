@@ -1,0 +1,15 @@
+# Live demonstration • three minutes
+
+Before starting, run `python3 -m unittest discover -s tests -v` and check that Ollama lists the documented model. Rehearse with a fresh server. Keep the [saved packages](../examples/approval/) available as labeled replays.
+
+| Time | Show | Point to make |
+|---|---|---|
+| 0:00 | Start `python3 -m spectator`. Open the printed URL. | Real SQL executes against disposable synthetic shipments. Read the planner status aloud. If disabled or unavailable, identify the rules-only fallback. |
+| 0:25 | Case 01, failed query, missing column and migration evidence | An absent field explains the zero. A new column name alone cannot prove equivalent units. |
+| 0:55 | Show prerequisites, risks and rollback. Send back with the note “Confirm units with the producer”. Download both packages. | The review closes. The decision is recorded and no changes run. |
+| 1:25 | Case 02, successful job and 40 measured rows | The second zero is a window error. Review only the monitor. Approve the advice and reload. |
+| 1:55 | Case 05 and healthy control | The lack of logs blocks a repair even when the drop is real. A healthy case needs no action. |
+| 2:20 | Open trace, impact and token counts. Show the external database command in the README. | Separate observations from predicted exposure. State that decisions expire at shutdown and show the export. |
+| 2:50 | Close on the human decision | No deploy or rollback endpoint exists. A returned case needs a new investigation. |
+
+For a surprise input, start a separate process with `python3 -m spectator --db source.sqlite --alert alert.json --port 8051` using the documented input contract. Inspect gaps rather than guessing if fields are absent. Do not run the lab generator against supplied files.
