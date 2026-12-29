@@ -1,0 +1,7 @@
+.env*
+*.sqlite*
+**/__pycache__
+tests
+docs
+examples
+runs

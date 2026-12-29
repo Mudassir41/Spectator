@@ -45,3 +45,9 @@ Eligible packages begin pending. Approve, reject and send back end in approved, 
 A local reviewer alias is self-declared. Loopback and browser origin checks limit browser access but do not authenticate local processes. Use a trusted workstation. Export before shutdown. Never paste credentials into notes. Standalone HTML is a snapshot. This design deliberately excludes shared hosting, persistent identity and automatic repair.
 
 Test decisions against stale inputs, competing reviewers, mismatched origins and fabricated extra fields. Verify both package exports against the displayed case and check the original database remains unchanged. For a new backend implement the [input contract](INPUT.md) on a separate sanitized snapshot. Extend evidence collection and negative controls before making a new failure class eligible. Usage, model settings and attribution are in [USAGE.md](USAGE.md).
+
+## Dashboard deployment
+
+The public dashboard is a separate synthetic demonstration surface. Vercel serves only the public assets and the bounded POST /api/lab function in api/lab.py. The body contains one scenario key from the lab allowlist. Only the lab receives the scenario. It creates, closes and removes a disposable SQLite database per request. The investigator receives a path and alert. The response is a review package. Hosted runs disable inference. Running python3 -m spectator.dashboard locally offers the same UI with optional Ollama inference.
+
+The six original packages are compacted into public/cases.json and checked against the submission in tests/test_dashboard.py. Browser storage isolates new runs and votes by browser profile and origin. Dashboard review is an interactive simulation, separate from the local review API above. Decisions have no authenticated identity, cannot be shared across devices and can be cleared. For shared production use, require authenticated roles and server-side authorization with durable revision checks.

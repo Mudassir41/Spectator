@@ -5,6 +5,20 @@ IITM FedEx SMART Center Hackathon · Levels 1 and 2
 
 A monitor reports zero rows against a minimum of 20. Did the shipment transform fail, or did the monitor look in the wrong time window? Spectator checks the rows actually written, traces the job's dependencies and tests competing explanations. Every finding links to a record collected during that investigation.
 
+## [Open the incident dashboard](https://spectator-ops.vercel.app)
+
+Search the inbox, filter by severity, open a case and inspect the dependency path. **Run investigation** builds a new SQLite shipment pipeline and runs the diagnostic engine on the server. **Review queue** shows proposals still awaiting a human decision. **Decision history** shows the decisions saved in this browser.
+
+![Spectator investigation inbox with six lab cases](docs/dashboard.png)
+
+| Mode | How to open | Investigation mode |
+|---|---|---|
+| [Hosted dashboard](https://spectator-ops.vercel.app) | Open the link | Six recorded Qwen cases and fresh rules-only SQL investigations |
+| Local dashboard | `python3 -m spectator.dashboard` | Same inbox. New cases try local Ollama, with an explicit rules fallback. Use `--offline` to skip inference. |
+| Local investigation viewer | `python3 -m spectator` | Six new runs with the optional model and server-side review checks. Also accepts an independent database and alert. |
+
+The dashboard uses synthetic data. Its decisions and fresh cases persist in browser storage on the current device and origin. They are demonstration records with self-declared aliases, without shared accounts or tamper-proof audit storage. Export before clearing site data. The separate local viewer keeps review decisions in memory for one server session. Neither interface applies changes.
+
 ## Level 2 submission
 
 | Deliverable | Open |
@@ -17,7 +31,7 @@ A monitor reports zero rows against a minimum of 20. Did the shipment transform 
 
 The captioned walkthrough shows a local offline session with demonstration decisions. The model-guided traces come from a separate run. In both modes the investigator only reads the target. The review service records a decision in memory and never applies the suggested change.
 
-## Try the review workflow
+## Try the local investigation viewer
 
 From a checkout with Python 3.10+ and SQLite, run **`python3 -m spectator --offline`**. No packages, API keys or model download are required for this path. Use the printed URL. For local model selection, follow the setup below.
 

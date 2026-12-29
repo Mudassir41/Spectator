@@ -32,3 +32,9 @@ The [planner module](../spectator/planner.py) contains the complete system promp
 The [sample approval packages](../examples/approval/) replay the six investigations above through the local recommendation policy. The replay made zero additional model requests and zero additional diagnostic reads. The usage values inside each report describe the original investigation. Package IDs are generated for the session. No human votes were fabricated. The first four proposals await review and the final two are withheld. Exporting and recording a review require no external service. Live runs report their own counts.
 
 A [fresh Level 2 verification run](../examples/level2-live.json) on 29 December also used the local model for all six cases. It recorded 6 requests, 880 input tokens, 18 output tokens and 42 diagnostic checks. Treat these as a separate run. The review stage yielded four pending proposals and two withheld cases.
+
+## Hosted and local dashboard
+
+[Vercel](https://spectator-ops.vercel.app) hosts the dashboard and a Python function. The initial six cases come from the recorded packages. The function accepts one of six synthetic input conditions and creates an isolated SQLite lab in temporary storage. Its fresh runs use zero model calls. Each report exposes its own diagnostic tool count. It does not accept a user database, SQL, API key or review note. Review decisions stay in browser storage. No shared database or third-party inference service is connected.
+
+The local dashboard can use Ollama for new runs. A fresh run labeled rules only had no successful model selection. The recorded totals above apply only to the linked investigations. The UI uses [Lucide 1.8.0 icons](../public/lucide-LICENSE.txt) and [Inter from Fontsource 6.0.1](../public/inter-LICENSE.txt), served locally.
