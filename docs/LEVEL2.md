@@ -48,6 +48,18 @@ Test decisions against stale inputs, competing reviewers, mismatched origins and
 
 ## Dashboard deployment
 
-The public dashboard is a separate synthetic demonstration surface. Vercel serves only the public assets and the bounded POST /api/lab function in api/lab.py. The API accepts an inbox initialization or a single allowed scenario. Optional Supabase mode also accepts a bounded decision for a case in that session. Only the lab receives the scenario. It creates, closes and removes a disposable SQLite database per request. The investigator receives a path and alert. The response is a review package. Hosted runs select a diagnostic tool with MiniLM or, for individual requests when configured, Gemini. The controller validates the tool and checks the evidence independently. Running python3 -m spectator.dashboard locally offers the same UI with optional Ollama inference.
+The public dashboard uses a shared Supabase demo workspace. Vercel serves the public assets and a Python handler at `/api/lab`. GET reports feature flags. POST accepts JSON up to 4096 bytes. The demo role header is `X-Spectator-Role`. These actions operate on synthetic data only. All demo visitors may select any role.
 
-The local dashboard uses six original packages compacted into public/cases.json and checked against the submission in tests/test_dashboard.py. By default, browser storage isolates new runs and votes by browser profile and origin. Dashboard review is an interactive simulation, separate from the local review API above. Decisions have no authenticated identity, cannot be shared across devices and can be cleared. For shared production use, require authenticated roles and server-side authorization with durable revision checks.
+| Operation | Role | Request fields |
+| --- | --- | --- |
+| List or initialize cases | Any | `inbox` set to `new` |
+| Check for changes | Any | `inbox` set to `version` |
+| Investigate | Engineer | `scenario` set to one of the six lab conditions |
+| Save an open handoff | Engineer | `case_id`, `note_version`, `handoff` up to 280 characters |
+| Record a decision | Reviewer | `case_id`, `note_version`, `decision` with revision, action, reviewer set to `Demo reviewer` and note |
+
+The browser reads the stored note version with each case. The server checks status, case ID, workspace, proposal revision and note version on the conditional database update. It reconstructs eligibility from the stored report. Only the first matching decision succeeds. A changed handoff or closed case returns 409. The server assigns timestamps and masks sensitive text. A demo role provides no identity verification. Real deployments would require authenticated membership, authorization and a separate audit policy.
+
+Only the lab receives the scenario. It creates and removes a disposable SQLite database per run. MiniLM or Gemini selects a diagnostic read. The controller checks evidence independently. Shared review storage never writes to the monitored pipeline. The [hosting guide](HOSTING.md) describes provisioning, limits and synchronization.
+
+The separate local dashboard uses six original packages in `public/cases.json` verified against the submission by `tests/test_dashboard.py`. New local runs use optional Ollama. Decisions and notes stay in local browser storage.

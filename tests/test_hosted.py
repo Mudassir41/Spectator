@@ -62,3 +62,31 @@ class HostedTests(unittest.TestCase):
             self.assertIn("workspace=eq.workspace-a", call.args[0].full_url)
             self.assertIn("status=eq.pending", call.args[0].full_url)
         self.assertEqual(fetch.call_args.args[0].method, "PATCH")
+
+    @patch.dict(os.environ, {"SUPABASE_URL": "https://example.supabase.co",
+                             "SUPABASE_SECRET_KEY": "sb_secret_test"})
+    def test_conditional_handoff_masks_and_detects_stale_writes(self):
+        store = Store("test")
+        with patch.object(store, "call", side_effect=[[{"case_id": "e" * 32}], []]) as call:
+            note = store.handoff("e" * 32, "Test value name@example.org", 1)
+            self.assertNotIn("name@example.org", note["text"])
+            _, query, body = call.call_args.args
+            self.assertEqual(query["note_version"], "eq.1")
+            self.assertEqual(query["status"], "eq.pending")
+            self.assertEqual(body["note_version"], 2)
+            with self.assertRaises(Conflict):
+                store.handoff("e" * 32, "An old draft", 1)
+            for version in (-1, True, "2"):
+                with self.assertRaises(ValueError):
+                    store.handoff("e" * 32, "Check timestamp", version)
+
+    @patch.dict(os.environ, {"SUPABASE_URL": "https://example.supabase.co",
+                             "SUPABASE_SECRET_KEY": "sb_secret_test"})
+    def test_first_visitors_use_identical_seed_ids(self):
+        store = Store("test")
+        with patch.object(store, "add") as insert:
+            store.seed([{"case_id":"first"}, {"case_id":"second"}])
+            store.seed([{"case_id":"third"}, {"case_id":"fourth"}])
+            first, second = [c.args[0] for c in insert.call_args_list]
+            self.assertEqual(first, second)
+            self.assertNotEqual(first[0]["case_id"], first[1]["case_id"])

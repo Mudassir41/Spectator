@@ -16,9 +16,11 @@ For a surprise input, start a separate process with `python3 -m spectator --db s
 
 ## Dashboard demonstration
 
+Use synthetic notes only. The hosted demo shares cases, handoffs and decisions with all visitors. For a single-device walkthrough use **Switch role** between steps.
+
 1. Visit [Spectator](https://spectator-ops.vercel.app) and choose **Engineer**. Search for INV-001, open the dependency path and click an evidence ID. Contrast the observed output with INV-002.
 2. Select **Run investigation**, choose **API rate limit**, then **Run now**. The hosted function runs a fresh SQL lab. Open AI tool selection to see the model and first read. The initial workspace uses MiniLM. A new run may use Gemini if configured. Report the actual model shown. Use **Tool calls** to inspect its checks.
 3. Open **Review** and add a handoff note asking the reviewer to check the upstream responses. All eligible proposals already appear in the review queue. A note adds context.
-4. Choose **Switch role** and enter as **Reviewer**. Open the same case, compare the handoff with the cited evidence and read validation and rollback. Enter a reason and approve, reject or send back. Export JSON or text. No operation runs after approval.
-5. Switch to **Admin**. Show the outcome and model usage, then find the case in **Decision history**. Open the investigations list and compare the two withheld cases. Explain why the admin cannot vote.
+4. Note the new case number. In a second browser open the dashboard as **Reviewer**. Use **Refresh cases** if the queue was open already. Open the same case, compare the handoff with the cited evidence and read validation and rollback. Enter a reason and approve, reject or send back. Export JSON or text. No operation runs after approval.
+5. Open a third session as **Admin**. Show the outcome and model usage, then find the case in **Decision history**. Open the investigations list and compare the two withheld cases. Explain why the admin cannot vote.
 6. To demonstrate fresh local inference in this dashboard, run `python3 -m spectator.dashboard` with Ollama and the documented model installed. Inspect the planner field on the new case before describing the result. Use the separate original viewer for independent database input.

@@ -7,7 +7,9 @@ A monitor reports zero rows against a minimum of 20. Did the shipment transform 
 
 ## [Open the incident dashboard](https://spectator-ops.vercel.app)
 
-Choose a demo role to enter. There are no usernames or passwords. Use **Switch role** to follow the same investigation through the workflow in one browser.
+The live dashboard uses **one public Supabase workspace**. Choose a role without a password. An engineer, reviewer and admin can open the link on different devices and see the same synthetic case, handoff and decision. Use **Switch role** to follow the workflow yourself.
+
+**Use synthetic details only.** Anyone can select any role and read the shared records. The demo does not verify identity. Approval records advice and never changes a pipeline.
 
 | Role | Start here | What you can do |
 | --- | --- | --- |
@@ -15,17 +17,23 @@ Choose a demo role to enter. There are no usernames or passwords. Use **Switch r
 | Reviewer | Review queue | Inspect eligible proposals, approve, reject or send back with a reason, then export the decision. |
 | Admin | Overview | Check workload, outcomes and model usage. Inspect investigations and decision history in read-only mode. |
 
-Try **Engineer** → **Run investigation** → **Shifted monitor window**. Leave a note asking the reviewer to compare the batch timestamp and monitor window. Switch to **Reviewer** and open that case. After recording a decision, switch to **Admin** to verify the result. Approval never applies a change.
+### Try a handoff across browsers
+
+1. As **Engineer**, choose **Run investigation** → **Shifted monitor window** → **Run now**. Save a handoff asking the reviewer to check the batch timestamp. Note the new INV number.
+2. Open the dashboard in another browser as **Reviewer**. Find the same number in **Review queue**, inspect the evidence and record a decision with a reason. The queue and history are shared.
+3. As **Admin**, open **Decision history** to inspect the same case, handoff and outcome. Open tabs check for changes every 20 seconds while visible. Choose **Refresh cases** for an immediate check. Finish any draft first.
+
+[Verified handoff and approval](examples/shared-review.json) · [Admin preview](docs/admin.png) · [Review walkthrough](docs/DEMO.md) · [Shared workspace setup](docs/HOSTING.md) · [API and design](docs/LEVEL2.md)
 
 ![Spectator investigation inbox with six lab cases](docs/dashboard.png)
 
 | Mode | How to open | Investigation mode |
 |---|---|---|
-| [Hosted dashboard](https://spectator-ops.vercel.app) | Open the link | Six new MiniLM investigations per initial workspace. Choose **Run investigation** and **Run now** to request Gemini 3.5 Flash-Lite. MiniLM takes over if Gemini is unavailable. |
+| [Hosted dashboard](https://spectator-ops.vercel.app) | Open the link | Six shared MiniLM examples are generated on first use. Choose **Run investigation** and **Run now** to request Gemini 3.5 Flash-Lite. MiniLM takes over if Gemini is unavailable. |
 | Local dashboard | `python3 -m spectator.dashboard` | Recorded Qwen examples. New cases try local Ollama, with an explicit rules fallback. Use `--offline` to skip inference. |
 | Local investigation viewer | `python3 -m spectator` | Six new runs with the optional model and server-side review checks. Also accepts an independent database and alert. |
 
-The dashboard uses synthetic data. See the [live Gemini example](examples/gemini-live.json), [MiniLM inbox trace](examples/hosted-inbox.json), [provider setup](docs/HOSTING.md) and [usage declaration](docs/USAGE.md). By default, decisions and fresh cases persist in browser storage on the current device and origin. Roles are self-selected and can change at any time. The picker demonstrates permissions without verifying anyone’s identity. The active role belongs to the tab. Demo records are shared between roles in the same browser profile. Use only synthetic notes. Export before clearing site data. The separate local viewer keeps review decisions in memory for one server session. Neither interface applies changes.
+The dashboard uses synthetic data. See the [live Gemini example](examples/gemini-live.json), [MiniLM inbox trace](examples/hosted-inbox.json), [provider setup](docs/HOSTING.md) and [usage declaration](docs/USAGE.md). Supabase persists the hosted workspace. The active role stays in the current tab. Prior browser-only records stay on the original device and are never uploaded. The local dashboard saves its own runs and decisions in browser storage. The separate local viewer keeps reviews in memory for one server session.
 
 ## Level 2 submission
 
@@ -37,7 +45,7 @@ The dashboard uses synthetic data. See the [live Gemini example](examples/gemini
 | Investigation traces | [Level 2 run](examples/level2-live.json) · [Original run used for sample packages](examples/investigations.json) |
 | Model and tool use | [Versions, prompts, settings, counts and services](docs/USAGE.md) |
 
-The captioned walkthrough shows a local offline session with demonstration decisions. The model-guided traces come from a separate run. In both modes the investigator only reads the target. The review service records a decision in memory and never applies the suggested change.
+The captioned walkthrough shows a local offline session with demonstration decisions. The model-guided traces come from a separate run. In both modes the investigator only reads the target. The local viewer records decisions in memory. The hosted dashboard records them in Supabase. Neither applies the proposed change.
 
 ## Try the local investigation viewer
 
@@ -101,7 +109,7 @@ Omit `--json` to open the local viewer for that single investigation. Supply you
 python3 -m unittest discover -s tests -v
 ```
 
-The optional [browser test](tests/roles.cjs) checks the three roles, a handoff, a blocked case link and both export formats. With Playwright and Chromium installed, start `python3 -m spectator.dashboard --offline` in a separate terminal and run `node tests/roles.cjs`. It uses a fresh browser profile.
+The optional [browser test](tests/roles.cjs) checks the three roles, a handoff, a blocked case link and both export formats. With Playwright and Chromium installed, start `python3 -m spectator.dashboard --offline` in a separate terminal and run `node tests/roles.cjs`. It uses a fresh browser profile. For a shared test deployment, see the [three-browser test](tests/shared.cjs) and [instructions](docs/HOSTING.md). The shared test writes a synthetic case and decision.
 
 The suite exercises fresh pipelines and a separately constructed commerce dataset with different resource names. Other checks cover an unfamiliar HTTP 503 response, missing metadata, contradictory counts, future events, invalid model selections, log injection, redaction, immutable source files and failed write attempts.
 

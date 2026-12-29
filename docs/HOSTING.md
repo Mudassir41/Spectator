@@ -1,10 +1,10 @@
 # Hosting Spectator
 
-Vercel serves public/ and api/lab.py on Python 3.12. The function bundles the MiniLM encoder and runs SQLite entirely in temporary storage. No third-party inference credential is needed for the default deployment. Each new browser workspace generates six fresh investigations. The local dashboard and archived reports remain available separately.
+Vercel serves public/ and api/lab.py on Python 3.12. The function bundles the MiniLM encoder and runs SQLite entirely in temporary storage. No third-party inference credential is needed for the default deployment. The shared workspace generates six investigations once. The local dashboard and archived reports remain available separately.
 
 ## Demo roles
 
-The role picker models an engineer, a reviewer and an oversight admin in one synthetic workspace. It uses session storage for the current tab. Switching roles preserves cases and decisions. Handoff notes remain in browser storage. An exported package may include both the note and decision. Use synthetic information only.
+The role picker models an engineer, a reviewer and an oversight admin in one synthetic workspace. It uses session storage for the current tab. Switching roles preserves cases and decisions. On the hosted site, saved handoffs and votes are visible across browsers. An exported package may include both the note and decision. Use synthetic information only.
 
 Dashboard POST requests declare `X-Spectator-Role` as `engineer`, `reviewer` or `admin`. The server checks the requested action against the declared role. Every visitor can choose a different role. This provides no identity verification or confidentiality. All roles share the underlying synthetic data. Before using real data, implement authenticated membership and enforce permissions and data access on the server.
 
@@ -16,8 +16,23 @@ Run a new case and check report.usage.status, model, version, tools and token co
 
 ## Supabase
 
-Apply [the migration](../supabase/migrations/202612290001_spectator.sql) to a dedicated Supabase project. Connect SUPABASE_URL and SUPABASE_SECRET_KEY or SUPABASE_SERVICE_ROLE_KEY to the production function only. Never expose a privileged key in public assets. After migration, set SPECTATOR_SUPABASE to enabled and redeploy. Without the flag the demo uses browser storage.
+1. Use a dedicated Supabase project. Apply [the base table](../supabase/migrations/202612290001_spectator.sql) and then [the handoff and refresh migration](../supabase/migrations/202612290002_shared.sql). Both migrations are required.
+2. Connect `SUPABASE_URL` and `SUPABASE_SECRET_KEY` or `SUPABASE_SERVICE_ROLE_KEY` to the Vercel production function. Keep credentials out of public assets and source control. Browser roles have no direct table access.
+3. Set `SPECTATOR_SUPABASE=enabled` and redeploy. Check [the runtime flags](https://spectator-ops.vercel.app/api/lab) and verify a real handoff. Without the flag, this dashboard uses browser storage. The CLI viewer remains separate.
+4. Use separate projects for staging and production. Deployments targeting the same database share the same public workspace.
 
-The service stores synthetic packages and masked decisions. A secure, HTTP-only, same-site cookie identifies an isolated workspace for 30 days. Only the server accesses the table. Browser roles have no table access. Each decision revalidates the stored report and updates a pending revision conditionally. A second decision returns a conflict. A cookie provides session isolation, not verified human identity or cross-device login. Clearing it loses access. Database rows persist independently until the operator removes them. Old browser-only votes are not uploaded.
+The [API](../api/lab.py) selects a fixed workspace on the server. Only synthetic data belongs here. All demo visitors can read shared records. Anyone can select Reviewer and record a decision on a pending case. Roles do not identify a person. No older private sessions or local records are imported. Clearing a browser does not erase shared records.
 
-Verify that a new session creates six cases, a vote survives reload and a separate browser cannot see that vote. Check the public configuration flags at /api/lab and test actual requests before declaring an integration live.
+The [adapter](../spectator/persistence.py) uses deterministic seed IDs with duplicate inserts ignored. The demo currently checks a 66-case limit before starting another investigation. Stored cases remain until an operator removes them. Handoffs can be edited while pending. Saving one advances the note version. A decision requires the version seen by the reviewer and closes the case. A stale write returns HTTP 409. Refresh and inspect the latest version before deciding again.
+
+Visible tabs check the change cursor every 20 seconds and on returning to the tab. A changed cursor triggers a full inbox read. Drafts, open dialogs and active inputs defer automatic refresh. **Refresh cases** in the navigation checks on demand.
+
+## Verify cross-browser behavior
+
+For the manual path follow the [dashboard demonstration](DEMO.md#dashboard-demonstration). For an automated test install Playwright with Chromium and run the following against a dedicated test deployment. The test intentionally creates a public synthetic investigation, saves a handoff and records one approval. Replace the URL with your own deployment.
+
+```bash
+node tests/shared.cjs https://your-test-deployment.example/ --write-demo
+```
+
+Three independent Chromium processes act as engineer, reviewer and admin. The test compares the case ID, exported handoff, decision and history count after reload. It also verifies that the original engineer receives the decision automatically.

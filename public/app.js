@@ -143,7 +143,9 @@ const asButton = (action, name, label, cls = "btn") =>
   `<button class="${cls}" data-act="${action}">${name ? icon(name, 17) : ""}${label}</button>`;
 const risky = (text) =>
   /@|(?:password|token|secret|api.key)\s*[:=]|bearer\s|\d{9}/i.test(text);
-let remote = false;
+let remote = false,
+  refreshing = false,
+  changeId = 0;
 let ready = false,
   loaded = false,
   role = "",
@@ -179,12 +181,12 @@ function attach(c, data) {
   const note = data.notes?.[c.case_id];
   return note ? { ...next, handoff: note } : next;
 }
-function sync(data = storeRead()) {
-  if (!data.notes) data.notes = {};
+function sync(data) {
   if (remote) {
-    cases = base.map((c) => attach(c, data));
+    cases = base;
     return;
   }
+  data ??= storeRead();
   cases = [...base.map((c, i) => ({ ...c, number: i + 1 })), ...data.runs].map(
     (c) => attach(c, data),
   );
@@ -207,7 +209,7 @@ function clearFilters() {
 }
 function storageNote() {
   return remote
-    ? "This browser has a private Supabase session for cases and decisions. Handoff notes stay in this browser."
+    ? "Shared on Supabase. All visitors can see cases, notes and decisions."
     : "Cases, decisions and handoff notes stay in this browser.";
 }
 function canSee(c) {
@@ -244,7 +246,7 @@ function welcome() {
           `<button type="button" class="role" data-role="${id}"><span class="tile ${{ engineer: "blue", reviewer: "amber", admin: "green" }[id]}">${icon(item.icon, 22)}</span><span><b>${item.name}</b><small>${item.blurb}</small></span>${icon("ChevronRight", 18)}</button>`,
       )
       .join("")}</div>
-    <div class="limits">${icon("ShieldCheck", 20)}<p><strong>Demo workspace</strong> · Anyone can switch roles. Cases and decisions stay in this browser. Only synthetic data is used and approvals never change a pipeline.</p></div>
+    <div class="limits">${icon("ShieldCheck", 20)}<p><strong>Demo workspace</strong> · Anyone can switch roles. ${mode === "hosted" ? "Treat cases and notes as public." : "Records stay in this browser."} Use synthetic details only. Approval never changes a pipeline.</p></div>
   </section>`;
 }
 function denied(message) {
@@ -262,7 +264,7 @@ async function choose(next) {
   if (modal.open) modal.close();
   clearFilters();
   try {
-    if (mode === "hosted" && !loaded) {
+    if (mode === "hosted" && (!loaded || remote)) {
       gate(true);
       main.innerHTML = `<p class="boot">Loading the shared investigation workspace…</p>`;
       await loadWorkspace();
@@ -305,11 +307,12 @@ function frame() {
        `<a href="#${s}" class="nav ${scope === s ? "active" : ""}">${icon(ico)}${label}${s === "queue" ? `<b>${cases.filter((c) => c.status === "pending").length}</b>` : ""}</a>`,
    )
    .join("")}
+ ${remote ? asButton("refresh", "RefreshCw", "Refresh cases", "nav") : ""}
  <small>Tools</small>${role === "engineer" ? asButton("run", "FlaskConical", "Pipeline lab", "nav") : ""}${asButton("help", "CircleHelp", "How it works", "nav")}
  <a href="https://github.com/Mudassir41/Spectator" class="nav" target="_blank" rel="noopener">${icon("BookOpen")}Documentation${icon("ExternalLink", 14)}</a>
  <div class="bottom"><div>${icon("ShieldCheck", 19)}${roleCopy[role].name} · demo role</div><p>${storageNote()} No pipeline writes.</p></div>`;
   $("#crumbs").innerHTML =
-    `${asButton("menu", "Menu", "Menu", "menu")}<strong class="mobileName">Spectator</strong><span class="trail">Operations ${icon("ChevronRight", 14)}</span><a href="#${scope}">${titles[scope] || titles[home()]}</a>${selected ? icon("ChevronRight", 14) + code(selected) : ""}<span class="chip">${roleCopy[role].name}</span>${asButton("switch-role", "Users", "Switch role", "switch")}<span class="lab">${icon("Database", 15)}Shipment lab</span>${asButton("help", "CircleHelp", "Help", "help")}`;
+    `${asButton("menu", "Menu", "Menu", "menu")}<strong class="mobileName">Spectator</strong><span class="trail">Operations ${icon("ChevronRight", 14)}</span><a href="#${scope}">${titles[scope] || titles[home()]}</a>${selected ? icon("ChevronRight", 14) + code(selected) : ""}<span class="chip">${roleCopy[role].name}</span>${asButton("switch-role", "Users", "Switch role", "switch")}<span class="lab">${icon("Database", 15)}${remote ? "Shared demo" : "Shipment lab"}</span>${asButton("help", "CircleHelp", "Help", "help")}`;
 }
 function route() {
   if (!ready) return;
@@ -392,14 +395,14 @@ function overview() {
     ],
     ["Advice withheld", withheld, "ShieldCheck", "gray"],
   ];
-  main.innerHTML = `<div class="pagehead"><div><h1>Admin overview</h1><p>Track investigations and review decisions in this browser.</p></div></div>
+  main.innerHTML = `<div class="pagehead"><div><h1>Admin overview</h1><p>Track investigations and review decisions in this workspace.</p></div></div>
  <div class="metrics">${cards.map(([label, n, ico, t]) => `<div class="metric"><span class="tile ${t}">${icon(ico, 21)}</span><span>${label}<strong>${n}</strong></span></div>`).join("")}</div>
  <div class="split">
   <section class="panel block"><h2>Decisions by outcome</h2>${
     outcomes.some(([, n]) => n)
       ? outcomes.map(([status, n]) => fact(title(status), n)).join("")
       : `<p class="muted">No decisions recorded yet.</p>`
-  }${fact("Queue", pending + " pending")}${fact("Storage", remote ? "Private Supabase session" : "This browser")}</section>
+  }${fact("Queue", pending + " pending")}${fact("Storage", remote ? "Shared Supabase demo" : "This browser")}</section>
   <section class="panel block"><h2>Model usage</h2>${
     Object.keys(usage).length
       ? Object.entries(usage)
@@ -414,7 +417,7 @@ function overview() {
     ["View all investigations", "Yes", "No", "Yes"],
     ["View withheld cases", "Yes", "No", "Yes"],
     ["Run pipeline lab", "Yes", "No", "No"],
-    ["Add local handoff note", "Yes", "No", "No"],
+    ["Add handoff note", "Yes", "No", "No"],
     ["Review queue and vote", "No", "Yes", "No"],
     ["Decision history", "On the case", "Yes", "Yes"],
     ["Admin overview", "No", "No", "Yes"],
@@ -438,11 +441,11 @@ function inbox() {
     inbox:
       role === "admin"
         ? "Read-only record of every investigation, including withheld cases."
-        : "Inspect evidence, run the lab and leave a local handoff for review.",
+        : "Inspect evidence, run the lab and leave a handoff for review.",
     queue:
       "Inspect the evidence before recording a decision. Eligible cases are already queued.",
     history: remote
-      ? "Decisions saved to this private Supabase workspace."
+      ? "Decisions from all visitors to this shared demo."
       : "Decisions recorded in this browser. No changes were applied.",
   };
   main.innerHTML = `<div class="pagehead"><div><h1>${titles[scope]}</h1><p>${sub[scope]}</p></div>${role === "engineer" && dashboard ? asButton("run", "Plus", "Run investigation", "btn primary") : ""}</div>
@@ -545,7 +548,7 @@ function listRows() {
             Math.min(100, (100 * Number(m.after)) / Number(m.before)),
           ) || 0;
       const time = stamp(c);
-      return `<tr data-case="${c.case_id}"><td><a class="case" href="#${scope}/${c.case_id}${scope === "inbox" ? "" : "/review"}">${caseTitle(c)}</a><div class="muted id">${code(c)} <i>·</i> ${source(c)}${c.handoff ? " · Local note" : ""}${!recorded(c) && !c.initial ? " · New run" : ""}</div></td>
+      return `<tr data-case="${c.case_id}"><td><a class="case" href="#${scope}/${c.case_id}${scope === "inbox" ? "" : "/review"}">${caseTitle(c)}</a><div class="muted id">${code(c)} <i>·</i> ${source(c)}${c.handoff ? " · Handoff" : ""}${!recorded(c) && !c.initial ? " · New run" : ""}</div></td>
  <td><div class="muted id">${time ? when(time) : "—"}</div></td>
  <td><span class="severity ${color(r.severity)}">${title(r.severity)}</span></td><td>${tag(r.disposition)}</td>
  <td><div class="output"><span><b>${safe(m.after)}</b> / ${safe(m.before)}</span><div class="track"><div style="width:${pct}%"></div></div></div></td>
@@ -608,13 +611,13 @@ const fact = (key, value) =>
 function handoffBlock(c) {
   const note = c.handoff;
   const shown = note
-    ? `<p>${safe(note.text)}</p><span class="muted">Local engineer note · ${when(note.time)}</span>`
+    ? `<p>${safe(note.text)}</p><span class="muted">Engineer note · ${when(note.time)}</span>`
     : `<p class="muted">Leave context for the reviewer.</p>`;
   if (role === "engineer" && c.status === "pending")
     return block(
       "Engineer handoff",
       `${shown}<form id="handoff"><label>Handoff note<textarea rows="3" name="note" required maxlength="280" placeholder="Concise context for the reviewer">${note ? safe(note.text) : ""}</textarea></label>
- <p class="muted">Already in the review queue. Use synthetic details only.</p>
+ <p class="muted">${remote ? "Visible to every demo visitor." : "Already in the review queue."} Use synthetic details only.</p>
  <div class="buttons"><button class="btn primary">Save note</button></div></form>`,
     );
   if (note) return block("Engineer handoff", shown);
@@ -739,7 +742,7 @@ function detail() {
       : role === "reviewer" && tab === "Review"
         ? `
  <form id="vote"><p class="muted">Recording as <b>Demo reviewer</b>. One decision per snapshot.</p><label>Decision note<textarea rows="3" name="note" required maxlength="500" placeholder="Explain your decision"></textarea></label>
- <p class="muted">Use synthetic details only.</p>
+ <p class="muted">${remote ? "This decision and note will be public. " : ""}Use synthetic details only.</p>
  <div class="buttons"><button class="btn primary" value="approve">Approve</button><button class="btn" value="send_back">Send back</button><button class="btn danger" value="reject">Reject</button></div></form>`
         : role === "reviewer"
           ? `<p>${safe(p.change)}</p>${asButton("review", "ClipboardCheck", "Review proposal", "btn primary")}`
@@ -789,6 +792,7 @@ function openLab() {
         body: JSON.stringify({ scenario: form.scenario.value }),
       });
       if (response.status === 403) throw Error("role");
+      if (response.status === 409) throw Error("full");
       if (!response.ok) throw Error();
       const result = await response.json();
       if (!result.report || !result.proposal) throw Error();
@@ -818,11 +822,13 @@ function openLab() {
       );
     } catch (error) {
       status.textContent =
-        error.message === "limit"
-          ? "Lab limit reached. Export your cases before clearing site data."
-          : error.message === "role"
-            ? "This role cannot run the lab."
-            : "Run failed. Check your connection and browser storage.";
+        error.message === "full"
+          ? "The shared lab is full. Existing investigations remain available."
+          : error.message === "limit"
+            ? "Lab limit reached. Export your cases before clearing site data."
+            : error.message === "role"
+              ? "This role cannot run the lab."
+              : "Run failed. Check your connection and browser storage.";
     } finally {
       btn.disabled = false;
     }
@@ -837,19 +843,43 @@ async function saveNote(e) {
     return notify("Remove email addresses, credentials and long numbers.");
   const id = selected.case_id;
   try {
-    await update((data) => {
-      if (
-        role !== "engineer" ||
-        selected?.case_id !== id ||
-        selected.status !== "pending" ||
-        data.votes?.[id]
-      )
-        throw Error("closed");
-      data.notes[id] = {
-        text: text.slice(0, 280),
-        time: new Date().toISOString(),
-      };
-    });
+    if (remote) {
+      const response = await fetch("/api/lab", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Spectator-Role": role,
+        },
+        body: JSON.stringify({
+          case_id: id,
+          handoff: text,
+          note_version: selected.note_version,
+        }),
+      });
+      if (response.status === 409) {
+        await loadHosted();
+        route();
+        return notify(
+          "The case changed. Check the latest handoff and decision.",
+        );
+      }
+      if (!response.ok) throw Error("database");
+      await loadHosted();
+    } else
+      await update((data) => {
+        if (
+          role !== "engineer" ||
+          selected?.case_id !== id ||
+          selected.status !== "pending" ||
+          data.votes?.[id]
+        )
+          throw Error("closed");
+        data.notes[id] = {
+          text: text.slice(0, 280),
+          time: new Date().toISOString(),
+        };
+      });
+    if (role !== "engineer" || selected?.case_id !== id) return;
     selected = cases.find((c) => c.case_id === id);
     detail();
     notify("Handoff saved. Switch to Reviewer to see it in the queue.");
@@ -857,7 +887,7 @@ async function saveNote(e) {
     notify(
       err.message === "closed"
         ? "This case is no longer open."
-        : "Unable to save. Check browser storage.",
+        : "Unable to confirm save. Reload before trying again.",
     );
   }
 }
@@ -889,6 +919,7 @@ async function decide(e) {
         },
         body: JSON.stringify({
           case_id: c.case_id,
+          note_version: c.note_version,
           decision: { revision: c.revision, action, reviewer, note },
         }),
       });
@@ -923,7 +954,7 @@ async function decide(e) {
     route();
     notify(
       err.message === "conflict"
-        ? "A decision already exists."
+        ? "The case changed. Check the latest handoff and decision."
         : err.message === "role"
           ? "This role cannot record a decision."
           : "Could not save the decision.",
@@ -936,11 +967,15 @@ function exportCase(format) {
   const payload = {
     ...c,
     advisory: "Browser demo. No changes applied.",
-    decision_storage: remote ? "private Supabase session" : "local browser",
+    decision_storage: remote ? "shared Supabase demo" : "local browser",
     source: source(c),
     citations: r.evidence,
     trace: r.trace,
-    handoff_storage: c.handoff ? "local browser" : undefined,
+    handoff_storage: c.handoff
+      ? remote
+        ? "shared Supabase demo"
+        : "local browser"
+      : undefined,
   };
   const lines = [
     "SPECTATOR  /  " + code(c),
@@ -955,7 +990,7 @@ function exportCase(format) {
   if (c.handoff)
     lines.push(
       "",
-      "ENGINEER HANDOFF (LOCAL)",
+      remote ? "ENGINEER HANDOFF (SHARED)" : "ENGINEER HANDOFF (LOCAL)",
       "note: " + c.handoff.text,
       "time: " + c.handoff.time,
     );
@@ -1003,7 +1038,7 @@ function helpText() {
       common +
       "<h3>Investigate</h3><p>Open a case, follow cited records and note any evidence gaps. Rows written compares actual output with prior average output.</p><h3>Run the pipeline</h3><p>The lab generates synthetic runs. " +
       guidance +
-      " New runs appear at the top of Investigations with a timestamp.</p><h3>Handoff</h3><p>Eligible cases are already queued for review. You may add one local note. You cannot vote.</p>"
+      " New runs appear at the top of Investigations with a timestamp.</p><h3>Handoff</h3><p>Eligible cases are already queued for review. You may add a handoff note. You cannot vote.</p>"
     );
   if (role === "reviewer")
     return (
@@ -1071,6 +1106,9 @@ document.addEventListener("click", (e) => {
     case "run":
       openLab();
       break;
+    case "refresh":
+      refreshShared(true);
+      break;
     case "switch-role":
       switchRole();
       break;
@@ -1099,13 +1137,59 @@ document.addEventListener("keydown", (e) => {
 });
 window.onhashchange = route;
 window.addEventListener("storage", (e) => {
-  if (e.key === key) {
+  if (!remote && e.key === key) {
     if (!remote && mode === "hosted") base = storeRead().initial || base;
     sync();
     if (role && loaded) route();
   }
 });
-async function loadHosted() {
+// Avoid replacing a draft or interrupting a lab run when another visitor saves.
+function editing() {
+  const note = $("textarea");
+  return (
+    modal.open ||
+    (note && note.value !== note.defaultValue) ||
+    document.activeElement?.matches("input, textarea, select")
+  );
+}
+async function refreshShared(manual = false) {
+  if (!remote || !role || refreshing || document.hidden) return;
+  if (editing()) {
+    if (manual)
+      notify("Finish your note or close the dialog before refreshing.");
+    return;
+  }
+  refreshing = true;
+  try {
+    const response = await fetch("/api/lab", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Spectator-Role": role },
+      body: JSON.stringify({ inbox: "version" }),
+    });
+    if (!response.ok) throw Error();
+    const version = (await response.json()).version;
+    if (version > changeId && role && !editing()) {
+      const previous = changeId;
+      if (await loadHosted(true)) {
+        if (selected) {
+          const current = cases.find((c) => c.case_id === selected.case_id);
+          if (current && current.change_id > previous) {
+            selected = current;
+            detail();
+          }
+        } else route();
+        notify("Shared cases updated.");
+      }
+    } else if (manual) notify("Cases are up to date.");
+  } catch {
+    if (manual) notify("Could not refresh. Check your connection.");
+  } finally {
+    refreshing = false;
+  }
+}
+setInterval(() => refreshShared(), 20000);
+document.addEventListener("visibilitychange", () => refreshShared());
+async function loadHosted(background = false) {
   const response = await fetch("/api/lab", {
     method: "POST",
     headers: {
@@ -1117,14 +1201,17 @@ async function loadHosted() {
   if (!response.ok) throw Error();
   const result = await response.json();
   if (result.storage === "supabase") {
+    const latest = Math.max(0, ...result.cases.map((c) => c.change_id));
+    if (latest < changeId || (background && (!role || editing()))) return false;
     remote = true;
+    changeId = latest;
     base = result.cases.map((c, i) => ({
       ...c,
       number: i + 1,
       initial: i < 6,
     }));
     sync();
-    return;
+    return true;
   }
   if (!Array.isArray(result) || result.length !== 6) throw Error();
   if (remote) throw Error();

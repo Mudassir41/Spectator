@@ -86,13 +86,13 @@ class HostedRoleTests(unittest.TestCase):
         self.assertIn("supabase", body)
 
     def test_hosted_decision_uses_the_demo_reviewer(self):
-        payload = {"case_id": "a"*32, "decision": {
+        payload = {"case_id": "a"*32, "note_version": 0, "decision": {
             "revision": 1, "action": "approve", "note": "Check units", "reviewer": "Demo reviewer"
         }}
         with patch.object(hosted.handler, "store") as store:
             store.return_value.decide.return_value = {"status": "approved"}
             self.assertEqual(self.post(payload, "reviewer")[0], 200)
-            store.return_value.decide.assert_called_once_with(payload["case_id"], payload["decision"])
+            store.return_value.decide.assert_called_once_with(payload["case_id"], payload["decision"], 0)
             payload["decision"]["reviewer"] = "Admin"
             self.assertEqual(self.post(payload, "reviewer")[0], 400)
             self.assertEqual(store.return_value.decide.call_count, 1)
@@ -116,7 +116,7 @@ class HostedRoleTests(unittest.TestCase):
             self.assertEqual(status, 200)
             self.assertEqual(json.loads(body)["case_id"], "b" * 32)
             decision = {
-                "case_id": "c" * 32,
+                "case_id": "c" * 32, "note_version": 0,
                 "decision": {
                     "revision": 1,
                     "action": "approve",
@@ -127,3 +127,27 @@ class HostedRoleTests(unittest.TestCase):
             self.assertEqual(self.post(decision, "engineer")[0], 403)
             self.assertEqual(self.post(decision, "admin")[0], 403)
             self.assertEqual(self.post(decision, "reviewer")[0], 400)
+
+    def test_shared_handoff_roles_and_read_cursor(self):
+        body = {"case_id": "e" * 32, "handoff": "Compare timestamps", "note_version": 2}
+        with patch.object(hosted.handler, "store") as factory:
+            store = factory.return_value
+            store.latest.return_value = 17
+            store.handoff.return_value = {"text": body["handoff"]}
+            for role in ("reviewer", "admin"):
+                self.assertEqual(self.post(body, role)[0], 403)
+                code, data = self.post({"inbox": "version"}, role)
+                self.assertEqual((code, json.loads(data)), (200, {"version": 17}))
+            self.assertEqual(self.post(body, "engineer")[0], 200)
+            store.handoff.assert_called_once_with(body["case_id"], body["handoff"], 2)
+
+    @patch.dict(os.environ, {"SPECTATOR_SUPABASE": "enabled"})
+    def test_two_browsers_use_same_server_workspace(self):
+        with patch.object(hosted, "Store") as factory:
+            factory.return_value.listing.return_value = [{"case_id": "a" * 32}]
+            for role in ("engineer", "reviewer", "admin"):
+                code, data = self.post({"inbox": "new"}, role)
+                self.assertEqual(code, 200)
+                self.assertEqual(json.loads(data)["cases"][0]["case_id"], "a" * 32)
+                factory.assert_called_with("spectator-public-v1")
+            factory.return_value.seed.assert_not_called()
