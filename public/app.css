@@ -1289,6 +1289,47 @@ body.gate main {
   }
 }
 
+.flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.audit {
+  margin: 0;
+  padding-left: 18px;
+}
+.audit li + li {
+  margin-top: 12px;
+}
+.audit p {
+  margin: 6px 0 0;
+}
+.auditbar label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--hint);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.auditbar input[type="date"] {
+  min-height: 38px;
+}
+.metrics.extra {
+  margin-top: 0;
+}
+.seatpick label {
+  display: block;
+  font-weight: 550;
+  margin: 16px 0;
+  font-size: 13px;
+}
+.seatpick select {
+  width: 100%;
+  margin-top: 7px;
+  padding: 9px 11px;
+}
 .deny {
   margin-top: 24px;
 }
@@ -1344,5 +1385,62 @@ body.gate main {
   }
   #rows .id {
     white-space: normal;
+  }
+}
+
+.auditbar {
+  flex-wrap: wrap;
+  padding: 12px 0;
+  gap: 12px;
+}
+#rows td {
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+#rows td:nth-child(2) .id {
+  white-space: normal;
+}
+.seatpick select,
+#assign select {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+}
+.audit li {
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 820px) {
+  .toolbar.auditbar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+  .auditbar input[type="date"],
+  .auditbar select {
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+    font-size: 12px;
+  }
+  .auditbar label {
+    min-width: 0;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .auditbar .btn {
+    grid-column: 1/-1;
+  }
+  .toolbar:not(.auditbar) select {
+    flex: 1 1 40%;
+    max-width: 48%;
+  }
+  .toolbar:not(.auditbar) .search {
+    flex-basis: 100%;
+  }
+}
+@media (max-width: 680px) {
+  #rows td {
+    padding-block: 0;
   }
 }

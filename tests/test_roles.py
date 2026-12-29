@@ -151,3 +151,17 @@ class HostedRoleTests(unittest.TestCase):
                 self.assertEqual(json.loads(data)["cases"][0]["case_id"], "a" * 32)
                 factory.assert_called_with("spectator-public-v1")
             factory.return_value.seed.assert_not_called()
+
+    def test_routing_actions_are_scoped(self):
+        with patch.object(hosted.handler, "store") as factory:
+            store = factory.return_value
+            store.mutate.return_value = {"ok": True}
+            for action, value in (("assign", {"assignee": "Review lead"}),
+                                  ("resubmit", {"note": "Amend"}),
+                                  ("escalate", {"note": "Check upstream"})):
+                payload = dict(case_id="e"*32, action=action, note_version=1, **value)
+                self.assertEqual(self.post(payload, "admin")[0], 403)
+                self.assertEqual(self.post(payload, "reviewer")[0], 200 if action == "escalate" else 403)
+                self.assertEqual(self.post(payload, "engineer")[0], 200)
+                self.assertEqual(self.post(dict(payload, revision=1), "engineer")[0], 400)
+                self.assertEqual(self.post(dict(payload, action="execute"), "engineer")[0], 400)

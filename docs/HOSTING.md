@@ -16,14 +16,16 @@ Run a new case and check report.usage.status, model, version, tools and token co
 
 ## Supabase
 
-1. Use a dedicated Supabase project. Apply [the base table](../supabase/migrations/202612290001_spectator.sql) and then [the handoff and refresh migration](../supabase/migrations/202612290002_shared.sql). Both migrations are required.
+1. Use a dedicated Supabase project. Apply [the base table](../supabase/migrations/202612290001_spectator.sql), [handoff and refresh migration](../supabase/migrations/202612290002_shared.sql) and [review event migration](../supabase/migrations/202612290003_review_events.sql) in that order.
 2. Connect `SUPABASE_URL` and `SUPABASE_SECRET_KEY` or `SUPABASE_SERVICE_ROLE_KEY` to the Vercel production function. Keep credentials out of public assets and source control. Browser roles have no direct table access.
 3. Set `SPECTATOR_SUPABASE=enabled` and redeploy. Check [the runtime flags](https://spectator-ops.vercel.app/api/lab) and verify a real handoff. Without the flag, this dashboard uses browser storage. The CLI viewer remains separate.
 4. Use separate projects for staging and production. Deployments targeting the same database share the same public workspace.
 
 The [API](../api/lab.py) selects a fixed workspace on the server. Only synthetic data belongs here. All demo visitors can read shared records. Anyone can select Reviewer and record a decision on a pending case. Roles do not identify a person. No older private sessions or local records are imported. Clearing a browser does not erase shared records.
 
-The [adapter](../spectator/persistence.py) uses deterministic seed IDs with duplicate inserts ignored. The demo currently checks a 66-case limit before starting another investigation. Stored cases remain until an operator removes them. Handoffs can be edited while pending. Saving one advances the note version. A decision requires the version seen by the reviewer and closes the case. A stale write returns HTTP 409. Refresh and inspect the latest version before deciding again.
+The [adapter](../spectator/persistence.py) uses deterministic seed IDs with duplicate inserts ignored. The demo currently checks a 66-case limit before starting another investigation. Stored cases remain until an operator removes them. Handoffs can be edited while pending until the first approval. Every mutation advances the note version. Each review requires the version displayed to the reviewer. A stale write returns HTTP 409. Refresh and inspect the latest version before deciding again.
+
+The [shared review protocol](WORKFLOW.md) uses a Secure, HttpOnly, SameSite=Strict cookie with a 24-hour lifetime. The first approval on a high or critical case stores a hash of that session. A different browser session and reviewer label must provide the second approval. A fresh profile can be opened by the same person, so this is only a demonstration. The service requires HTTPS for the cookie.
 
 Visible tabs check the change cursor every 20 seconds and on returning to the tab. A changed cursor triggers a full inbox read. Drafts, open dialogs and active inputs defer automatic refresh. **Refresh cases** in the navigation checks on demand.
 
@@ -36,3 +38,9 @@ node tests/shared.cjs https://your-test-deployment.example/ --write-demo
 ```
 
 Three independent Chromium processes act as engineer, reviewer and admin. The test compares the case ID, exported handoff, decision and history count after reload. It also verifies that the original engineer receives the decision automatically.
+
+The second test exercises assignment, escalation, a returned proposal, linked resubmission, both approvals, same-session refusal and audit export. It writes another synthetic case. Use separate browser contexts with cookies enabled.
+
+```bash
+node tests/workflow.cjs https://your-test-deployment.example/ --write-demo
+```

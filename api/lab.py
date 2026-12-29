@@ -1,12 +1,16 @@
 """Hosted read-only investigation with optional Supabase review persistence."""
+from hashlib import sha256
+from http.cookies import CookieError, SimpleCookie
 import json
 import os
 import re
+import secrets
 
 from spectator.dashboard import LabHandler, investigate_lab, request_role
 from spectator.hosted import HostedPlanner
 from spectator.persistence import Store
 from spectator.review import Conflict
+from spectator.workflow import SEATS
 
 
 def new_inbox():
@@ -17,11 +21,29 @@ def new_inbox():
 
 
 class handler(LabHandler):
+    new_session = None
+
+    def end_headers(self):
+        if self.new_session:
+            self.send_header("Set-Cookie", "__Host-spectator-review=" + self.new_session +
+                             "; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=86400")
+        super().end_headers()
+
     def store(self):
         if os.getenv("SPECTATOR_SUPABASE") != "enabled":
             return None
         # Only new demo data is shared. Never expose older per-browser sessions.
-        return Store("spectator-public-v1")
+        store = Store("spectator-public-v1")
+        try:
+            cookie = SimpleCookie(self.headers.get("Cookie", "")).get("__Host-spectator-review")
+        except CookieError:
+            cookie = None
+        if cookie and re.fullmatch("[a-f0-9]{64}", cookie.value):
+            store.browser = sha256(cookie.value.encode()).hexdigest()
+        else:
+            # A first visit establishes a session for subsequent reviews.
+            self.new_session = secrets.token_hex(32)
+        return store
 
     def process(self, payload):
         store = self.store()
@@ -36,15 +58,19 @@ class handler(LabHandler):
             if not cases:
                 store.seed(new_inbox())
                 cases = store.listing()
-            return {"storage": "supabase", "cases": cases}
+            return {"storage": "supabase", "workflow": 2, "cases": cases}
         if "case_id" in payload:
             if not store or not isinstance(payload["case_id"], str):
                 raise ValueError
             version = payload["note_version"]
             if "handoff" in payload:
                 return store.handoff(payload["case_id"], payload["handoff"], version)
+            if "action" in payload:
+                value = payload["assignee"] if payload["action"] == "assign" else payload["note"]
+                return store.mutate(payload["case_id"], version, payload["action"], value,
+                                    request_role(self.headers))
             decision = payload["decision"]
-            if not isinstance(decision, dict) or decision.get("reviewer") != "Demo reviewer":
+            if not isinstance(decision, dict) or decision.get("reviewer") not in SEATS:
                 raise ValueError
             return store.decide(payload["case_id"], decision, version)
         if store:
@@ -81,6 +107,14 @@ class handler(LabHandler):
                 pass
             elif isinstance(payload, dict) and set(payload) == {"scenario"}:
                 if role != "engineer":
+                    return self.reply(403, {"error": "Role cannot perform this action"})
+            elif isinstance(payload, dict) and "action" in payload:
+                action = payload["action"]
+                field = "assignee" if action == "assign" else "note"
+                if (action not in ("assign", "escalate", "resubmit")
+                        or set(payload) != {"case_id", "action", "note_version", field}):
+                    raise ValueError
+                if role != "engineer" and not (role == "reviewer" and action == "escalate"):
                     return self.reply(403, {"error": "Role cannot perform this action"})
             elif isinstance(payload, dict) and set(payload) == {"case_id", "handoff", "note_version"}:
                 if role != "engineer":

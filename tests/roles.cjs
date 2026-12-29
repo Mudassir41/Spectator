@@ -73,7 +73,7 @@ async function check(browser) {
   );
   await page.click('[data-tab="Review"]');
   assert.equal(await count("#vote"), 0);
-  await page.fill("textarea", engineerNote);
+  await page.fill("#handoff textarea", engineerNote);
   await page.locator("form:has(textarea) button").first().click();
   await page.getByText(engineerNote, { exact: false }).first().waitFor();
   const run = JSON.parse(await exportFile("json"));
@@ -92,7 +92,7 @@ async function check(browser) {
   await page.click('[value="approve"]');
   assert.equal(await count("#vote"), 1);
   await shot("review");
-  await page.fill('[name="note"]', decisionNote);
+  await page.fill('#vote [name="note"]', decisionNote);
   await page.click('[value="approve"]');
   await page.getByText(decisionNote, { exact: false }).first().waitFor();
   assert.equal(await count("#vote"), 0);

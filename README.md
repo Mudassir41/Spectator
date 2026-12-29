@@ -13,9 +13,9 @@ The live dashboard uses **one public Supabase workspace**. Choose a role without
 
 | Role | Start here | What you can do |
 | --- | --- | --- |
-| Engineer | Investigations | Search cases, inspect evidence, run the shipment lab and leave a handoff note. |
-| Reviewer | Review queue | Inspect eligible proposals, approve, reject or send back with a reason, then export the decision. |
-| Admin | Overview | Check workload, outcomes and model usage. Inspect investigations and decision history in read-only mode. |
+| Engineer | Investigations | Run the lab, inspect evidence, assign or escalate a case and revise a returned handoff. |
+| Reviewer | Review queue | Review by deadline and assignment. Approve, reject or send back with a reason. |
+| Admin | Overview | Inspect workload, overdue cases and model usage. Filter and export audit events in read-only mode. |
 
 ### Try a handoff across browsers
 
@@ -23,9 +23,11 @@ The live dashboard uses **one public Supabase workspace**. Choose a role without
 2. Open the dashboard in another browser as **Reviewer**. Find the same number in **Review queue**, inspect the evidence and record a decision with a reason. The queue and history are shared.
 3. As **Admin**, open **Decision history** to inspect the same case, handoff and outcome. Open tabs check for changes every 20 seconds while visible. Choose **Refresh cases** for an immediate check. Finish any draft first.
 
-[Verified handoff and approval](examples/shared-review.json) · [Admin preview](docs/admin.png) · [Review walkthrough](docs/DEMO.md) · [Shared workspace setup](docs/HOSTING.md) · [API and design](docs/LEVEL2.md)
+For **two approvals**, run **Column rename** instead. Assign a reviewer, escalate to **Review lead** and send the case back for clarification. As Engineer, revise the handoff and resubmit. The case keeps its ID and evidence. Approve revision 2 as **Review lead** and **Demo reviewer** in separate browser profiles. High and critical cases require both names and both sessions. Switching roles in one browser cannot supply the second vote.
 
-![Spectator investigation inbox with six lab cases](docs/dashboard.png)
+[Recorded case and eight audit events](examples/shared-revision.json) · [Single approval](examples/shared-review.json) · [Review queue](docs/queue.png) · [Admin preview](docs/admin.png) · [Review walkthrough](docs/DEMO.md) · [Shared workspace setup](docs/HOSTING.md) · [API and design](docs/LEVEL2.md)
+
+![Spectator investigation inbox with shared lab cases](docs/dashboard.png)
 
 | Mode | How to open | Investigation mode |
 |---|---|---|
@@ -39,13 +41,13 @@ The dashboard uses synthetic data. See the [live Gemini example](examples/gemini
 
 | Deliverable | Open |
 |---|---|
-| Presentation and walkthrough | [Google Slides](https://docs.google.com/presentation/d/1wZNOmufVYl-KEohdRPgAKXXwOi-CriTcRO8PJj081gk/edit?usp=sharing) · [Slides PDF](docs/Level2-Slides.pdf) · [66-second captioned demo](https://drive.google.com/file/d/1OXyrJLdCfHt3RGm58lRACHVkD4P5pxat/view) · [Live demo guide](docs/DEMO.md) |
-| System design | [Two-page PDF](docs/Level2-Design.pdf) · [Review API](docs/LEVEL2.md) · [Input format](docs/INPUT.md) |
+| Presentation and walkthrough | [Google Slides](https://docs.google.com/presentation/d/1BDJ1Xp99cTagXWlrURuOoHglY7tNs1abpWOVg18YOm0/edit?usp=sharing) · [Slides PDF](docs/Level2-Slides.pdf) · [1m 47s captioned demo](https://drive.google.com/file/d/1ChsHKNOwsWeyUCm2XfOUHypMKyF3eMSC/view) · [Live demo guide](docs/DEMO.md) |
+| System design | [Three-page PDF](docs/Level2-Design.pdf) · [System design](docs/LEVEL2.md) · [Shared review API](docs/WORKFLOW.md) · [Input format](docs/INPUT.md) |
 | Approval packages | [Case 01 in JSON](examples/approval/spectator-approval-01.json) · [Case 01 in text](examples/approval/spectator-approval-01.txt) · [All six pairs](examples/approval/) |
-| Investigation traces | [Level 2 run](examples/level2-live.json) · [Original run used for sample packages](examples/investigations.json) |
-| Model and tool use | [Versions, prompts, settings, counts and services](docs/USAGE.md) |
+| Reasoning and investigation traces | [Recorded Gemini case](examples/shared-revision.json) · [Level 2 run](examples/level2-live.json) · [Original run used for sample packages](examples/investigations.json) |
+| Usage declaration | [Versions, prompts, settings, counts and services](docs/USAGE.md) |
 
-The captioned walkthrough shows a local offline session with demonstration decisions. The model-guided traces come from a separate run. In both modes the investigator only reads the target. The local viewer records decisions in memory. The hosted dashboard records them in Supabase. Neither applies the proposed change.
+The video follows a fresh hosted Gemini investigation through a send-back, revision 2, two approvals and an admin export. The [downloaded package](examples/shared-revision.json) includes the evidence, competing hypotheses, diagnostic calls, proposal and review history. The six original local packages are available separately. Every review is advisory.
 
 ## Try the local investigation viewer
 
@@ -99,7 +101,7 @@ Omit `--json` to open the local viewer for that single investigation. Supply you
 ## Investigation flow
 
 1. Resolve upstream producers and downstream consumers from the dependency graph. Compare job outcomes and time series with previous observations.
-2. Send a compact summary to the local model. It selects one named follow-up read from five options. The controller validates the selection and adds independent checks according to the findings.
+2. Send a compact summary to the configured planner. It selects one named follow-up read from five options. The controller validates the selection and adds independent checks according to the findings.
 3. Compare expected columns, actual SQL errors, request outcomes, data quality aggregates, change scope and monitor counts. Reconcile the measured count with the job record. Preserve unresolved alternatives when evidence is absent.
 4. Attach source records to claims and expose the result through JSON and a local, read-only HTML viewer. No code, infrastructure or target data changes occur.
 
@@ -109,7 +111,7 @@ Omit `--json` to open the local viewer for that single investigation. Supply you
 python3 -m unittest discover -s tests -v
 ```
 
-The optional [browser test](tests/roles.cjs) checks the three roles, a handoff, a blocked case link and both export formats. With Playwright and Chromium installed, start `python3 -m spectator.dashboard --offline` in a separate terminal and run `node tests/roles.cjs`. It uses a fresh browser profile. For a shared test deployment, see the [three-browser test](tests/shared.cjs) and [instructions](docs/HOSTING.md). The shared test writes a synthetic case and decision.
+The Python suite contains 58 tests. The optional [browser test](tests/roles.cjs) checks the three roles, a handoff, a blocked case link and both export formats. With Playwright and Chromium installed, start `python3 -m spectator.dashboard --offline` in a separate terminal and run `node tests/roles.cjs`. It uses a fresh browser profile. For a shared test deployment, see the [three-browser test](tests/shared.cjs) and [instructions](docs/HOSTING.md). The [extended workflow test](tests/workflow.cjs) exercises escalation, linked revisions, separate approvals and audit filtering. Both shared tests write synthetic cases and decisions.
 
 The suite exercises fresh pipelines and a separately constructed commerce dataset with different resource names. Other checks cover an unfamiliar HTTP 503 response, missing metadata, contradictory counts, future events, invalid model selections, log injection, redaction, immutable source files and failed write attempts.
 

@@ -11,6 +11,12 @@ from spectator.persistence import Store
 from spectator.review import Conflict
 
 
+def workflow_row(case, version=0):
+    return dict(package=case, revision=1, status="pending", decision=None, handoff=None,
+                note_version=version, created_at="2026-12-29T00:00:00Z", first_browser=None,
+                assignee=None, escalated=False, review_events=[])
+
+
 class HostedTests(unittest.TestCase):
     @patch.dict(os.environ, {"GEMINI_API_KEY": "fake-value"})
     @patch("spectator.hosted.urlopen")
@@ -53,10 +59,11 @@ class HostedTests(unittest.TestCase):
     def test_workspace_scoping_and_racing_write(self, fetch):
         store = Store("workspace-a")
         case = investigate_lab({"scenario": "schema"})
-        get_response = json.dumps([{"package": case}]).encode()
+        get_response = json.dumps([workflow_row(case)]).encode()
+        store.browser = "first-session"
         fetch.side_effect = [io.BytesIO(get_response), io.BytesIO(b"[]")]
         with self.assertRaises(Conflict):
-            store.decide(case["case_id"], {"action": "approve", "reviewer": "ops",
+            store.decide(case["case_id"], {"action": "approve", "reviewer": "Demo reviewer",
                                           "revision": 1, "note": "Check units"})
         for call in fetch.call_args_list:
             self.assertIn("workspace=eq.workspace-a", call.args[0].full_url)
@@ -67,9 +74,10 @@ class HostedTests(unittest.TestCase):
                              "SUPABASE_SECRET_KEY": "sb_secret_test"})
     def test_conditional_handoff_masks_and_detects_stale_writes(self):
         store = Store("test")
-        with patch.object(store, "call", side_effect=[[{"case_id": "e" * 32}], []]) as call:
+        row = workflow_row(investigate_lab({"scenario": "schema"}), 1)
+        with patch.object(store, "call", side_effect=[[row], [{"case_id": "e" * 32}], []]) as call:
             note = store.handoff("e" * 32, "Test value name@example.org", 1)
-            self.assertNotIn("name@example.org", note["text"])
+            self.assertNotIn("name@example.org", note["note"])
             _, query, body = call.call_args.args
             self.assertEqual(query["note_version"], "eq.1")
             self.assertEqual(query["status"], "eq.pending")

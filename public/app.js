@@ -19,6 +19,14 @@ const labels = {
   withheld: "Withheld",
   none: "None",
   unknown: "Unknown",
+  created: "Created",
+  handoff: "Handoff",
+  assign: "Assigned",
+  escalate: "Escalated",
+  approve: "Approved",
+  send_back: "Sent back",
+  reject: "Rejected",
+  resubmit: "Resubmitted",
 };
 const title = (s) =>
   safe(
@@ -28,9 +36,25 @@ const title = (s) =>
         .replace(/^./, (c) => c.toUpperCase()),
   );
 const color = (s) =>
-  ["incident", "high", "impacted", "failed", "degraded", "rejected"].includes(s)
+  [
+    "incident",
+    "high",
+    "critical",
+    "impacted",
+    "failed",
+    "degraded",
+    "rejected",
+    "overdue",
+  ].includes(s)
     ? "red"
-    : ["sent_back", "medium", "unknown", "inconclusive", "missing"].includes(s)
+    : [
+          "sent_back",
+          "medium",
+          "unknown",
+          "inconclusive",
+          "missing",
+          "escalated",
+        ].includes(s)
       ? "amber"
       : ["healthy", "approved", "supported", "succeeded", "ok"].includes(s)
         ? "green"
@@ -49,8 +73,20 @@ const when = (value) =>
   }) + " UTC";
 const key = "spectator.lab.v1",
   roleKey = "spectator.role",
+  seatKey = "spectator.seat",
   modal = $("#modal"),
   main = $("#content");
+const SEATS = ["Demo reviewer", "Review lead"];
+const ACTIONS = [
+  "created",
+  "handoff",
+  "assign",
+  "escalate",
+  "approve",
+  "send_back",
+  "reject",
+  "resubmit",
+];
 const scenarios = {
   schema: "Column rename",
   monitor: "Shifted monitor window",
@@ -144,6 +180,7 @@ const asButton = (action, name, label, cls = "btn") =>
 const risky = (text) =>
   /@|(?:password|token|secret|api.key)\s*[:=]|bearer\s|\d{9}/i.test(text);
 let remote = false,
+  workflow2 = false,
   refreshing = false,
   changeId = 0;
 let ready = false,
@@ -155,35 +192,208 @@ let ready = false,
   filter = "",
   severity = "",
   review = "",
+  assigneeFilter = "",
   query = "",
   sort = "default",
   reverse = false,
   selected = null,
   tab = "Overview",
-  timer;
+  timer,
+  seat = SEATS.includes(sessionStorage.getItem(seatKey))
+    ? sessionStorage.getItem(seatKey)
+    : "Demo reviewer",
+  auditFrom = "",
+  auditTo = "",
+  auditActor = "",
+  auditAction = "";
 function notify(msg) {
   $("#toast").textContent = msg;
   $("#toast").classList.add("show");
   clearTimeout(timer);
   timer = setTimeout(() => $("#toast").classList.remove("show"), 4200);
 }
+function flowOn() {
+  return !remote || workflow2;
+}
+function requiredOf(c) {
+  return ["high", "critical"].includes(c.report?.severity) ? 2 : 1;
+}
+function windowMs(c) {
+  const s = c.report?.severity;
+  if (s === "high" || s === "critical") return 30 * 60000;
+  if (s === "medium") return 120 * 60000;
+  return 240 * 60000;
+}
+function iso(value) {
+  return new Date(value).toISOString();
+}
+function startOf(c) {
+  return stamp(c) || new Date().toISOString();
+}
+function defaultFlow(c) {
+  const start = startOf(c);
+  const pending = c.status === "pending";
+  const events = [
+    {
+      action: "created",
+      actor: "Lab",
+      revision: c.revision || 1,
+      time: start,
+      note: "",
+      status: c.status === "withheld" ? "withheld" : "pending",
+    },
+  ];
+  if (c.handoff?.text)
+    events.push({
+      action: "handoff",
+      actor: "Engineer",
+      revision: c.revision || 1,
+      time: c.handoff.time || start,
+      note: c.handoff.text,
+      status: c.status,
+    });
+  if (c.history?.[0])
+    events.push({
+      action: c.history[0].action,
+      actor: c.history[0].reviewer,
+      revision: c.history[0].revision,
+      time: c.history[0].time,
+      note: c.history[0].note,
+      status: c.history[0].status || c.status,
+    });
+  return {
+    assignee: null,
+    escalated: false,
+    due_at: pending ? iso(Date.parse(start) + windowMs(c)) : null,
+    approvals: [],
+    required: requiredOf(c),
+    needs_other_browser: false,
+    events,
+  };
+}
+function flowOf(c) {
+  if (c?.flow && typeof c.flow === "object") {
+    const baseFlow = defaultFlow(c);
+    return {
+      ...baseFlow,
+      ...c.flow,
+      approvals: Array.isArray(c.flow.approvals) ? c.flow.approvals : [],
+      events: Array.isArray(c.flow.events) ? c.flow.events : baseFlow.events,
+    };
+  }
+  return defaultFlow(c || {});
+}
+function overdue(c) {
+  const due = flowOf(c).due_at;
+  return c.status === "pending" && due && Date.parse(due) < Date.now();
+}
+function spanLabel(ms) {
+  const mins = Math.max(0, Math.round(Math.abs(ms) / 60000));
+  if (mins < 60) return mins + " min";
+  const hours = Math.round(mins / 60);
+  if (hours < 48) return hours + " h";
+  return Math.round(hours / 24) + " d";
+}
+function deadlineText(c) {
+  const f = flowOf(c);
+  if (c.status !== "pending" || !f.due_at) return "No open deadline";
+  const delta = Date.parse(f.due_at) - Date.now();
+  return (delta < 0 ? "Overdue " : "Due in ") + spanLabel(delta);
+}
+function agingText(c) {
+  const start = Date.parse(
+    flowOf(c).events.find((e) => e.revision === c.revision)?.time || startOf(c),
+  );
+  if (!start) return "—";
+  return "Open " + spanLabel(Date.now() - start);
+}
+function otherSeat(name) {
+  return name === "Review lead" ? "Demo reviewer" : "Review lead";
+}
+function firstApproval(c) {
+  return (flowOf(c).approvals || []).length > 0;
+}
+function escalatedOnce(c) {
+  return (flowOf(c).events || []).some(
+    (e) => e.action === "escalate" && e.revision === c.revision,
+  );
+}
+function canAssign(c) {
+  return (
+    flowOn() &&
+    role === "engineer" &&
+    c.status === "pending" &&
+    !firstApproval(c)
+  );
+}
+function canEscalate(c) {
+  return (
+    flowOn() &&
+    (role === "engineer" || role === "reviewer") &&
+    c.status === "pending" &&
+    !escalatedOnce(c)
+  );
+}
+function canResubmit(c) {
+  return flowOn() && role === "engineer" && c.status === "sent_back";
+}
+function canHandoff(c) {
+  return role === "engineer" && c.status === "pending" && !firstApproval(c);
+}
+function canVote(c) {
+  if (role !== "reviewer" || c.status !== "pending") return false;
+  if (!flowOn()) return true;
+  const f = flowOf(c);
+  if (f.needs_other_browser) return false;
+  if ((f.approvals || []).includes(seat)) return false;
+  if (f.assignee && f.assignee !== seat) return false;
+  return true;
+}
 function storeRead() {
   const data = localStorage.getItem(key);
-  return data
+  const parsed = data
     ? JSON.parse(data)
-    : { runs: [], votes: {}, notes: {}, counter: base.length };
+    : { runs: [], votes: {}, notes: {}, flow: {}, counter: base.length };
+  if (!parsed.votes) parsed.votes = {};
+  if (!parsed.notes) parsed.notes = {};
+  if (!parsed.flow) parsed.flow = {};
+  if (!parsed.runs) parsed.runs = [];
+  return parsed;
+}
+function snapshotLocal(c, data) {
+  const saved = data.flow?.[c.case_id];
+  const legacy = data.votes?.[c.case_id];
+  const note = data.notes?.[c.case_id] || saved?.handoff || c.handoff;
+  let next = { ...c, note_version: c.note_version ?? 0 };
+  if (saved) {
+    next = {
+      ...next,
+      status: saved.status ?? next.status,
+      revision: saved.revision ?? next.revision,
+      note_version: saved.note_version ?? next.note_version,
+      history: saved.history || [],
+      handoff: saved.handoff || note,
+      flow:
+        saved.flow || defaultFlow({ ...next, handoff: saved.handoff || note }),
+    };
+  } else if (legacy) {
+    next = { ...next, status: legacy.status, history: [legacy] };
+    if (note) next.handoff = note;
+    next.flow = defaultFlow(next);
+  } else {
+    if (note) next.handoff = note;
+    next.flow = defaultFlow(next);
+  }
+  if (note && !next.handoff) next.handoff = note;
+  return next;
 }
 function attach(c, data) {
-  const event = !remote && data.votes?.[c.case_id];
-  const next = event
-    ? { ...c, status: event.status, history: [event] }
-    : { ...c };
-  const note = data.notes?.[c.case_id];
-  return note ? { ...next, handoff: note } : next;
+  if (remote) return c.flow ? c : { ...c, flow: defaultFlow(c) };
+  return snapshotLocal(c, data);
 }
 function sync(data) {
   if (remote) {
-    cases = base;
+    cases = base.map((c) => (c.flow ? c : { ...c, flow: defaultFlow(c) }));
     return;
   }
   data ??= storeRead();
@@ -194,7 +404,6 @@ function sync(data) {
 async function update(change) {
   const write = () => {
     const data = storeRead();
-    if (!data.notes) data.notes = {};
     change(data);
     localStorage.setItem(key, JSON.stringify(data));
     sync(data);
@@ -202,8 +411,29 @@ async function update(change) {
   if (navigator.locks) await navigator.locks.request(key, write);
   else write();
 }
+function persistLocal(data, c, patch) {
+  const current = snapshotLocal(
+    [...base, ...data.runs].find((x) => x.case_id === c.case_id) || c,
+    data,
+  );
+  if (current.note_version !== c.note_version || current.status !== c.status)
+    throw Error("conflict");
+  const next = {
+    status: patch.status ?? current.status,
+    revision: patch.revision ?? current.revision,
+    note_version: (current.note_version || 0) + 1,
+    history: patch.history ?? current.history,
+    handoff: patch.handoff ?? current.handoff,
+    flow: patch.flow ?? current.flow,
+  };
+  data.flow[c.case_id] = next;
+  if (next.handoff) data.notes[c.case_id] = next.handoff;
+  if (next.history?.[0]) data.votes[c.case_id] = next.history[0];
+  else delete data.votes[c.case_id];
+  return next;
+}
 function clearFilters() {
-  query = severity = filter = review = "";
+  query = severity = filter = review = assigneeFilter = "";
   sort = "default";
   reverse = false;
 }
@@ -220,6 +450,15 @@ function canSee(c) {
 }
 function home() {
   return homes[role] || "inbox";
+}
+function pendingCases() {
+  return cases.filter((c) => c.status === "pending");
+}
+function overdueCount() {
+  return pendingCases().filter(overdue).length;
+}
+function escalatedCount() {
+  return pendingCases().filter((c) => flowOf(c).escalated).length;
 }
 function gate(on) {
   document.body.classList.toggle("gate", on);
@@ -299,12 +538,14 @@ function switchRole() {
 }
 function frame() {
   const items = navs[role] || [];
+  const pending = pendingCases().length;
+  const late = overdueCount();
   $("#side").innerHTML =
     `<a href="#${home()}" class="brand"><svg viewBox="0 0 40 40" width="35" height="35" aria-hidden="true"><circle cx="20" cy="20" r="17" stroke="#81acff" stroke-width="3"/><path d="M4 20Q20 -2 36 20Q20 42 4 20Z" fill="#6797ff" stroke="none"/><circle cx="20" cy="20" r="7" fill="#fff" stroke="none"/><circle cx="20" cy="20" r="3" fill="#143368" stroke="none"/></svg>Spectator</a>
  <small>Workspace</small>${items
    .map(
      ([s, label, ico]) =>
-       `<a href="#${s}" class="nav ${scope === s ? "active" : ""}">${icon(ico)}${label}${s === "queue" ? `<b>${cases.filter((c) => c.status === "pending").length}</b>` : ""}</a>`,
+       `<a href="#${s}" class="nav ${scope === s ? "active" : ""}">${icon(ico)}${label}${s === "queue" ? `<b>${pending}${late ? " · " + late + " late" : ""}</b>` : ""}</a>`,
    )
    .join("")}
  ${remote ? asButton("refresh", "RefreshCw", "Refresh cases", "nav") : ""}
@@ -371,12 +612,48 @@ function options(items, value) {
   return Object.entries(items)
     .map(
       ([id, label]) =>
-        `<option value="${id}" ${id === value ? "selected" : ""}>${label}</option>`,
+        `<option value="${safe(id)}" ${id === value ? "selected" : ""}>${safe(label)}</option>`,
     )
     .join("");
 }
+function workload() {
+  const pending = pendingCases();
+  return {
+    unassigned: pending.filter((c) => !flowOf(c).assignee).length,
+    demo: pending.filter((c) => flowOf(c).assignee === "Demo reviewer").length,
+    lead: pending.filter((c) => flowOf(c).assignee === "Review lead").length,
+  };
+}
+function auditEvents() {
+  const rows = [];
+  for (const c of cases) {
+    for (const ev of flowOf(c).events || [])
+      rows.push({
+        case_id: c.case_id,
+        code: code(c),
+        action: ev.action,
+        actor: ev.actor,
+        revision: ev.revision,
+        time: ev.time,
+        note: ev.note,
+        status: ev.status,
+      });
+  }
+  return rows.sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
+}
+function filteredAudit() {
+  return auditEvents().filter((ev) => {
+    const t = Date.parse(ev.time);
+    if (auditFrom && t < Date.parse(auditFrom + "T00:00:00Z")) return false;
+    if (auditTo && t >= Date.parse(auditTo + "T00:00:00Z") + 86400000)
+      return false;
+    if (auditActor && ev.actor !== auditActor) return false;
+    if (auditAction && ev.action !== auditAction) return false;
+    return true;
+  });
+}
 function overview() {
-  const pending = cases.filter((c) => c.status === "pending").length;
+  const pending = pendingCases().length;
   const withheld = cases.filter((c) => c.status === "withheld").length;
   const outcomes = ["approved", "sent_back", "rejected"].map((status) => [
     status,
@@ -384,6 +661,7 @@ function overview() {
   ]);
   const usage = {};
   for (const c of cases) usage[source(c)] = (usage[source(c)] || 0) + 1;
+  const load = workload();
   const cards = [
     ["All investigations", cases.length, "Layers", "blue"],
     ["Awaiting review", pending, "ClipboardCheck", "amber"],
@@ -395,39 +673,97 @@ function overview() {
     ],
     ["Advice withheld", withheld, "ShieldCheck", "gray"],
   ];
-  main.innerHTML = `<div class="pagehead"><div><h1>Admin overview</h1><p>Track investigations and review decisions in this workspace.</p></div></div>
+  const extra = [
+    ["Overdue", overdueCount(), "Clock3", "red"],
+    ["Escalated", escalatedCount(), "TriangleAlert", "amber"],
+    ["Unassigned", load.unassigned, "Users", "blue"],
+    [
+      "Awaiting second review",
+      pendingCases().filter(firstApproval).length,
+      "ClipboardCheck",
+      "green",
+    ],
+  ];
+  const actors = [
+    ...new Set(
+      auditEvents()
+        .map((e) => e.actor)
+        .filter(Boolean),
+    ),
+  ];
+  main.innerHTML = `<div class="pagehead"><div><h1>Admin overview</h1><p>Track investigations, reviewer workload, deadlines and recorded demo actions. Admin stays read-only.</p></div></div>
  <div class="metrics">${cards.map(([label, n, ico, t]) => `<div class="metric"><span class="tile ${t}">${icon(ico, 21)}</span><span>${label}<strong>${n}</strong></span></div>`).join("")}</div>
+ <div class="metrics extra">${extra.map(([label, n, ico, t]) => `<div class="metric"><span class="tile ${t}">${icon(ico, 21)}</span><span>${label}<strong>${n}</strong></span></div>`).join("")}</div>
  <div class="split">
   <section class="panel block"><h2>Decisions by outcome</h2>${
     outcomes.some(([, n]) => n)
       ? outcomes.map(([status, n]) => fact(title(status), n)).join("")
       : `<p class="muted">No decisions recorded yet.</p>`
-  }${fact("Queue", pending + " pending")}${fact("Storage", remote ? "Shared Supabase demo" : "This browser")}</section>
-  <section class="panel block"><h2>Model usage</h2>${
-    Object.keys(usage).length
-      ? Object.entries(usage)
-          .map(([name, n]) => fact(safe(name), n))
-          .join("")
-      : `<p class="muted">No investigations loaded.</p>`
-  }<p class="muted">Counts use the planner actually recorded on each case.</p></section>
+  }${fact("Queue", pending + " pending")}${fact("Overdue", overdueCount())}${fact("Escalated", escalatedCount())}${fact("Storage", remote ? "Shared Supabase demo" : "This browser")}</section>
+  <section class="panel block"><h2>Reviewer workload</h2>${fact("Unassigned pending", load.unassigned)}${fact("Demo reviewer", load.demo)}${fact("Review lead", load.lead)}<p class="muted">Counts are pending cases assigned to each demo seat. Demo seats are labels, not verified people.</p></section>
  </div>
+ <section class="panel block"><h2>Model usage</h2>${
+   Object.keys(usage).length
+     ? Object.entries(usage)
+         .map(([name, n]) => fact(safe(name), n))
+         .join("")
+     : `<p class="muted">No investigations loaded.</p>`
+ }<p class="muted">Counts use the planner actually recorded on each case.</p></section>
+ <section class="panel block"><h2>Audit export</h2>
+  <div class="toolbar auditbar">
+   <label>From (UTC)<input id="audit-from" type="date" value="${safe(auditFrom)}"></label>
+   <label>To (UTC)<input id="audit-to" type="date" value="${safe(auditTo)}"></label>
+   <select id="audit-actor" aria-label="Actor">${options({ "": "All actors", ...Object.fromEntries(actors.map((a) => [a, a])) }, auditActor)}</select>
+   <select id="audit-action" aria-label="Action">${options({ "": "All actions", ...Object.fromEntries(ACTIONS.map((a) => [a, labels[a] || a])) }, auditAction)}</select>
+   ${asButton("audit-export", "FileJson", "Download audit JSON", "btn")}
+  </div>
+  <p class="muted">${filteredAudit().length} recorded demo events match these filters. The trail lists recorded demo actions, not verified identities.</p>
+ </section>
  <section class="panel block"><h2>Role permissions</h2>
   <div class="scroll"><table class="matrix"><thead><tr><th>Action</th><th>Engineer</th><th>Reviewer</th><th>Admin</th></tr></thead><tbody>
   ${[
     ["View all investigations", "Yes", "No", "Yes"],
     ["View withheld cases", "Yes", "No", "Yes"],
     ["Run pipeline lab", "Yes", "No", "No"],
-    ["Add handoff note", "Yes", "No", "No"],
-    ["Review queue and vote", "No", "Yes", "No"],
+    ["Add handoff note", "Yes, before first approval", "No", "No"],
+    ["Assign reviewer seat", "Yes, before first approval", "No", "No"],
+    [
+      "Escalate pending case",
+      "Yes, once per revision",
+      "Yes, once per revision",
+      "No",
+    ],
+    ["Resubmit returned case", "Yes, with revised context", "No", "No"],
+    ["Review queue and vote", "No", "Yes, when eligible", "No"],
     ["Decision history", "On the case", "Yes", "Yes"],
+    ["Audit export", "Per case", "Per case", "Bulk JSON"],
     ["Admin overview", "No", "No", "Yes"],
   ]
-    .map((row) => `<tr>${row.map((cell) => `<td>${cell}</td>`).join("")}</tr>`)
+    .map(
+      (row) =>
+        `<tr>${row.map((cell) => `<td>${safe(cell)}</td>`).join("")}</tr>`,
+    )
     .join("")}
   </tbody></table></div>
-  <p class="muted">Each proposal accepts one decision. Approvals never apply changes.</p>
+  <p class="muted">High or critical cases need two distinct demo reviewer names. A first approval leaves the case pending. Approvals never apply changes. Demo roles are self-selected.</p>
  </section>
  <div class="note">${icon("Cpu", 16)}<span>${guidance}</span></div>`;
+  $("#audit-from").onchange = (e) => {
+    auditFrom = e.target.value;
+    overview();
+  };
+  $("#audit-to").onchange = (e) => {
+    auditTo = e.target.value;
+    overview();
+  };
+  $("#audit-actor").onchange = (e) => {
+    auditActor = e.target.value;
+    overview();
+  };
+  $("#audit-action").onchange = (e) => {
+    auditAction = e.target.value;
+    overview();
+  };
 }
 function inbox() {
   const dashboard = scope === "inbox";
@@ -440,20 +776,39 @@ function inbox() {
   const sub = {
     inbox:
       role === "admin"
-        ? "Read-only record of every investigation, including withheld cases."
-        : "Inspect evidence, run the lab and leave a handoff for review.",
+        ? "Read-only record of every investigation, including withheld cases, deadlines and assignment."
+        : "Inspect evidence, run the lab, assign a reviewer seat and leave a handoff for review.",
     queue:
-      "Inspect the evidence before recording a decision. Eligible cases are already queued.",
+      "Inspect the evidence before recording a decision. Escalated and overdue cases are listed first. Vote only when this seat is eligible.",
     history: remote
-      ? "Decisions from all visitors to this shared demo."
-      : "Decisions recorded in this browser. No changes were applied.",
+      ? "Closed decisions from all visitors to this shared demo."
+      : "Closed decisions recorded in this browser. No changes were applied.",
   };
-  main.innerHTML = `<div class="pagehead"><div><h1>${titles[scope]}</h1><p>${sub[scope]}</p></div>${role === "engineer" && dashboard ? asButton("run", "Plus", "Run investigation", "btn primary") : ""}</div>
+  const alerts = pendingCases().filter(
+    (c) => overdue(c) || flowOf(c).escalated,
+  ).length;
+  main.innerHTML = `<div class="pagehead"><div><h1>${titles[scope]}</h1><p>${sub[scope]}${scope !== "history" ? (alerts === 1 ? " One case is overdue or escalated." : " " + alerts + " cases are overdue or escalated.") : ""}</p></div>${role === "engineer" && dashboard ? asButton("run", "Plus", "Run investigation", "btn primary") : ""}</div>
  ${dashboard ? `<div class="metrics">${cards.map(([id, label, ico, t]) => `<button data-card="${id}"><span class="tile ${t}">${icon(ico, 21)}</span><span>${label}<strong>${cases.filter((c) => !id || c.report.disposition === id || c.status === id).length}</strong></span></button>`).join("")}</div>` : ""}
+ ${
+   scope === "queue"
+     ? `<div class="metrics">${[
+         ["Awaiting review", pendingCases().length, "ClipboardCheck", "amber"],
+         ["Overdue", overdueCount(), "Clock3", "red"],
+         ["Escalated", escalatedCount(), "TriangleAlert", "amber"],
+         ["Unassigned", workload().unassigned, "Users", "blue"],
+       ]
+         .map(
+           ([label, n, ico, t]) =>
+             `<div class="metric"><span class="tile ${t}">${icon(ico, 21)}</span><span>${label}<strong>${n}</strong></span></div>`,
+         )
+         .join("")}</div>`
+     : ""
+ }
  <section class="panel list"><div class="toolbar"><label class="search">${icon("Search", 17)}<input id="search" aria-label="Search cases" type="search" placeholder="Search by ID, issue or pipeline" value="${safe(query)}"></label>
  <select id="verdict" aria-label="Finding">${options({ "": "All findings", ...types }, filter)}</select>
  <select id="severity" aria-label="Severity">${options({ "": "All severities", high: "High", medium: "Medium", low: "Low", info: "Info" }, severity)}</select>
  ${scope !== "queue" ? `<select id="review" aria-label="Review status">${options({ "": "All reviews", ...(dashboard ? { pending: "Awaiting review", withheld: "Withheld" } : {}), approved: "Approved", sent_back: "Sent back", rejected: "Rejected" }, review)}</select>` : ""}
+ <select id="assignee" aria-label="Assignee">${options({ "": "All assignees", unassigned: "Unassigned", "Demo reviewer": "Demo reviewer", "Review lead": "Review lead" }, assigneeFilter)}</select>
  ${asButton("clear", "RotateCcw", "Clear filters", "reset")}</div>
  <div class="scroll"><table><thead><tr>${[
    ["number", "Case"],
@@ -489,6 +844,10 @@ function inbox() {
       review = e.target.value;
       listRows();
     };
+  $("#assignee").onchange = (e) => {
+    assigneeFilter = e.target.value;
+    listRows();
+  };
   listRows();
 }
 function listRows() {
@@ -501,11 +860,14 @@ function listRows() {
           ? canSee(c)
           : true,
   );
-  const rows = group.filter(
-    (c) =>
+  const rows = group.filter((c) => {
+    const f = flowOf(c);
+    const assigned = f.assignee || "unassigned";
+    return (
       (!review || c.status === review) &&
       (!severity || severity === c.report.severity) &&
       (!filter || filter === c.report.disposition) &&
+      (!assigneeFilter || assigneeFilter === assigned) &&
       [
         code(c),
         caseTitle(c),
@@ -515,11 +877,15 @@ function listRows() {
         c.history[0]?.reviewer,
         c.handoff?.text,
         source(c),
+        f.assignee,
+        f.escalated ? "escalated" : "",
+        overdue(c) ? "overdue" : "",
       ]
         .join(" ")
         .toLowerCase()
-        .includes(query.trim().toLowerCase()),
-  );
+        .includes(query.trim().toLowerCase())
+    );
+  });
   const val = (c) =>
     sort === "default"
       ? scope === "history"
@@ -534,36 +900,51 @@ function listRows() {
           : sort === "severity"
             ? ["high", "medium", "low", "info"].indexOf(c.report.severity)
             : c[sort] || c.report[sort];
-  rows.sort(
-    (a, b) =>
-      (val(a) < val(b) ? -1 : val(a) > val(b) ? 1 : 0) * (reverse ? -1 : 1),
-  );
+  const rank = (c) => {
+    if (sort !== "default" || scope === "history") return [0, 0, val(c)];
+    return [
+      flowOf(c).escalated && c.status === "pending" ? 0 : 1,
+      overdue(c) ? 0 : 1,
+      val(c),
+    ];
+  };
+  rows.sort((a, b) => {
+    const aa = rank(a),
+      bb = rank(b);
+    for (let i = 0; i < aa.length; i++) {
+      if (aa[i] < bb[i]) return reverse ? 1 : -1;
+      if (aa[i] > bb[i]) return reverse ? -1 : 1;
+    }
+    return 0;
+  });
   $("#rows").innerHTML = rows
     .map((c) => {
       const r = c.report,
         m = metric(c),
+        f = flowOf(c),
         pct =
           Math.max(
             0,
             Math.min(100, (100 * Number(m.after)) / Number(m.before)),
           ) || 0;
       const time = stamp(c);
+      const flags = `${f.escalated && c.status === "pending" ? tag("escalated") : ""}${overdue(c) ? tag("overdue") : ""}`;
       return `<tr data-case="${c.case_id}"><td><a class="case" href="#${scope}/${c.case_id}${scope === "inbox" ? "" : "/review"}">${caseTitle(c)}</a><div class="muted id">${code(c)} <i>·</i> ${source(c)}${c.handoff ? " · Handoff" : ""}${!recorded(c) && !c.initial ? " · New run" : ""}</div></td>
- <td><div class="muted id">${time ? when(time) : "—"}</div></td>
+ <td><div class="muted id">${time ? when(time) : "—"}</div>${c.status === "pending" ? `<div class="muted id">${safe(deadlineText(c))} · ${safe(agingText(c))}</div>` : ""}</td>
  <td><span class="severity ${color(r.severity)}">${title(r.severity)}</span></td><td>${tag(r.disposition)}</td>
  <td><div class="output"><span><b>${safe(m.after)}</b> / ${safe(m.before)}</span><div class="track"><div style="width:${pct}%"></div></div></div></td>
- <td><span class="state ${color(c.status)}">${icon({ pending: "Clock3", withheld: "CircleDashed", approved: "CircleCheck", rejected: "X", sent_back: "RotateCcw" }[c.status], 16)}${title(c.status)}</span>${scope === "history" ? `<div class="muted id">${safe(c.history[0].reviewer)} · rev ${c.history[0].revision} · ${when(c.history[0].time)}</div>` : ""}${scope === "queue" && c.handoff ? `<div class="muted id preview">${safe(c.handoff.text)}</div>` : ""}</td><td>${icon("ChevronRight", 16)}</td></tr>`;
+ <td><span class="state ${color(c.status)}">${icon({ pending: "Clock3", withheld: "CircleDashed", approved: "CircleCheck", rejected: "X", sent_back: "RotateCcw" }[c.status], 16)}${title(c.status)}</span><div class="flags">${flags}</div><div class="muted id">${safe(f.assignee || "Unassigned")}${f.required === 2 && c.status === "pending" ? " · " + (f.approvals || []).length + "/" + f.required + " approvals" : ""}</div>${scope === "history" ? `<div class="muted id">${safe(c.history[0].reviewer)} · rev ${c.history[0].revision} · ${when(c.history[0].time)}</div>` : ""}${scope === "queue" && c.handoff ? `<div class="muted id preview">${safe(c.handoff.text)}</div>` : ""}</td><td>${icon("ChevronRight", 16)}</td></tr>`;
     })
     .join("");
   const empty =
     scope === "history"
-      ? "No decisions yet"
+      ? "No closed decisions yet"
       : scope === "queue"
         ? "No proposals awaiting review"
         : "No investigations";
   $("#empty").innerHTML = rows.length
     ? ""
-    : `<div class="empty">${icon("Inbox", 32)}<h3>${group.length ? "No matching investigations" : empty}</h3>${group.length ? asButton("clear", "", "Clear filters") : `<a href="#${home()}">Back to ${titles[home()]}</a>`}</div>`;
+    : `<div class="empty">${icon("Inbox", 32)}<h3>${group.length ? "No matching investigations" : empty}</h3><p class="muted">${group.length ? "Try another assignee, severity or search term." : scope === "queue" ? "Eligible proposals appear here until a revision is closed." : "Run the lab or clear filters to continue."}</p>${group.length ? asButton("clear", "", "Clear filters") : `<a href="#${home()}">Back to ${titles[home()]}</a>`}</div>`;
   $("#count").textContent =
     rows.length + " of " + group.length + " investigations";
   $(".reset").disabled = !(
@@ -571,6 +952,7 @@ function listRows() {
     filter ||
     review ||
     severity ||
+    assigneeFilter ||
     sort !== "default"
   );
   document
@@ -613,22 +995,96 @@ function handoffBlock(c) {
   const shown = note
     ? `<p>${safe(note.text)}</p><span class="muted">Engineer note · ${when(note.time)}</span>`
     : `<p class="muted">Leave context for the reviewer.</p>`;
-  if (role === "engineer" && c.status === "pending")
+  if (canHandoff(c))
     return block(
       "Engineer handoff",
       `${shown}<form id="handoff"><label>Handoff note<textarea rows="3" name="note" required maxlength="280" placeholder="Concise context for the reviewer">${note ? safe(note.text) : ""}</textarea></label>
- <p class="muted">${remote ? "Visible to every demo visitor." : "Already in the review queue."} Use synthetic details only.</p>
+ <p class="muted">${remote ? "Visible to every demo visitor." : "Already in the review queue."} Use synthetic details only. Handoff edits stop after the first approval.</p>
  <div class="buttons"><button class="btn primary">Save note</button></div></form>`,
     );
   if (note) return block("Engineer handoff", shown);
   return "";
+}
+function assignBlock(c) {
+  if (!canAssign(c)) return "";
+  const current = flowOf(c).assignee || "";
+  return block(
+    "Reviewer assignment",
+    `<form id="assign"><label>Assign a demo seat<select name="assignee"><option value="" ${current ? "" : "selected"}>Unassigned</option>${SEATS.map((name) => `<option value="${safe(name)}" ${current === name ? "selected" : ""}>${safe(name)}</option>`).join("")}</select></label>
+ <p class="muted">Assignment is a demo label. A reviewer can decide if the case is unassigned or assigned to the selected seat. Reassign or unassign before the first approval.</p>
+ <div class="buttons"><button class="btn primary">Save assignment</button></div></form>`,
+  );
+}
+function escalateBlock(c) {
+  if (!flowOn() || c.status !== "pending") return "";
+  if (escalatedOnce(c) || flowOf(c).escalated)
+    return block(
+      "Escalation",
+      `<p>This revision is escalated. Escalation prioritizes the case and does not change the deadline.</p>`,
+    );
+  if (!canEscalate(c)) return "";
+  return block(
+    "Escalation",
+    `<form id="escalate"><label>Escalation reason<textarea rows="3" name="note" required maxlength="280" placeholder="Why this revision needs priority"></textarea></label>
+ <p class="muted">Escalate once per pending revision. The case is assigned to Review lead unless that seat already approved.</p>
+ <div class="buttons"><button class="btn">Escalate</button></div></form>`,
+  );
+}
+function resubmitBlock(c) {
+  if (!canResubmit(c)) return "";
+  return block(
+    "Resubmit returned case",
+    `<form id="resubmit"><label>Revised context<textarea rows="3" name="note" required maxlength="280" placeholder="Updated handoff for the next review">${c.handoff ? safe(c.handoff.text) : ""}</textarea></label>
+ <p class="muted">Resubmission keeps this case, increments the revision, restarts the clock and preserves the full event history. Evidence and the proposed repair stay unchanged.</p>
+ <div class="buttons"><button class="btn primary">Resubmit for review</button></div></form>`,
+  );
+}
+function timelineBlock(c) {
+  const events = flowOf(c).events || [];
+  if (!events.length)
+    return block(
+      "Audit timeline",
+      `<p class="muted">No recorded events yet.</p>`,
+    );
+  return block(
+    "Audit timeline",
+    `<ol class="audit">${events
+      .map(
+        (ev) =>
+          `<li><b>${title(ev.action)}</b> · ${safe(ev.actor || "Unknown")} · rev ${safe(ev.revision)} · ${ev.time ? when(ev.time) : "—"} ${ev.status ? tag(ev.status) : ""}${ev.note ? `<p>${safe(ev.note)}</p>` : ""}</li>`,
+      )
+      .join(
+        "",
+      )}</ol><p class="muted">Recorded demo actions only. Browser sessions and self-selected roles are not verified identities.</p>`,
+  );
+}
+function reviewCopy(c) {
+  const f = flowOf(c);
+  if (!flowOn())
+    return `<p class="muted">Recording as <b>Demo reviewer</b>. This shared workspace still uses a single closing decision for the current revision.</p>`;
+  const needed = f.required || requiredOf(c);
+  const got = (f.approvals || []).length;
+  let extra = "";
+  if (needed === 2 && c.status === "pending")
+    extra =
+      got === 0
+        ? `<p class="muted">This case needs two approvals. The first assigns the other reviewer. ${remote ? "Use a separate browser profile for the second approval." : "Switch reviewer names for the second approval."}</p>`
+        : `<p class="muted">First approval is recorded. This case stays pending until a second distinct reviewer approves. ${remote ? "On the shared deployment the second review must come from a different browser session. " : "In this browser, switch the reviewer seat to the other demo alias. "}Current approvals: ${got}/${needed}.</p>`;
+  if (f.needs_other_browser)
+    extra += `<p class="muted">This browser already recorded the first approval. Open a different browser session for the second review.</p>`;
+  else if (f.assignee && f.assignee !== seat && role === "reviewer")
+    extra += `<p class="muted">Assigned to ${safe(f.assignee)}. Switch the reviewer seat or wait for that seat.</p>`;
+  else if ((f.approvals || []).includes(seat) && c.status === "pending")
+    extra += `<p class="muted">${safe(seat)} already approved this revision. Choose the other seat for the second review.</p>`;
+  return `<p class="muted">Assigned: <b>${safe(f.assignee || "Unassigned")}</b> · ${safe(deadlineText(c))} · ${safe(agingText(c))}</p>${extra}`;
 }
 function detail() {
   const c = selected,
     r = c.report,
     u = r.usage,
     p = c.proposal,
-    m = metric(c);
+    m = metric(c),
+    f = flowOf(c);
   const tabs = [
     "Overview",
     "Timeline",
@@ -735,27 +1191,55 @@ function detail() {
     );
   }
   const vote = c.history[0];
+  const seatPick =
+    role === "reviewer" && flowOn() && c.status === "pending"
+      ? `<div class="seatpick"><label>Reviewer seat<select id="seat">${SEATS.map((name) => `<option value="${safe(name)}" ${seat === name ? "selected" : ""}>${safe(name)}</option>`).join("")}</select></label>
+ <p class="muted">Choose your demo role for this review. Anyone can select either name.</p></div>`
+      : "";
+  const voteForm =
+    role === "reviewer" && tab === "Review" && canVote(c)
+      ? `<form id="vote">${reviewCopy(c)}<label>Decision note<textarea rows="3" name="note" required maxlength="500" placeholder="Explain your decision"></textarea></label>
+ <p class="muted">${remote ? "This decision and note will be public. " : ""}Use synthetic details only.</p>
+ <div class="buttons"><button class="btn primary" value="approve">Approve</button><button class="btn" value="send_back">Send back</button><button class="btn danger" value="reject">Reject</button></div></form>`
+      : "";
   const controls = vote
     ? `<p>${safe(vote.note)}</p><span class="muted">${safe(vote.reviewer)} · revision ${safe(vote.revision)} · ${when(vote.time)}</span>`
     : c.status === "withheld"
       ? `<p>${safe(p.reason)}</p>`
-      : role === "reviewer" && tab === "Review"
-        ? `
- <form id="vote"><p class="muted">Recording as <b>Demo reviewer</b>. One decision per snapshot.</p><label>Decision note<textarea rows="3" name="note" required maxlength="500" placeholder="Explain your decision"></textarea></label>
- <p class="muted">${remote ? "This decision and note will be public. " : ""}Use synthetic details only.</p>
- <div class="buttons"><button class="btn primary" value="approve">Approve</button><button class="btn" value="send_back">Send back</button><button class="btn danger" value="reject">Reject</button></div></form>`
-        : role === "reviewer"
-          ? `<p>${safe(p.change)}</p>${asButton("review", "ClipboardCheck", "Review proposal", "btn primary")}`
-          : `<p>${safe(p.change || p.reason)}</p><p class="muted">${role === "engineer" ? "Read-only. A reviewer records the decision." : "Read-only. Admin cannot vote or run the lab."}</p>`;
-  main.innerHTML = `<a class="return" href="#${scope}">${icon("ArrowLeft", 15)}${titles[scope]}</a><div class="pagehead"><div><h1>${caseTitle(c)}</h1><p class="identity">${code(c)} · revision ${safe(c.revision)} · ${safe(r.resource)} ${tag(r.disposition)}</p></div><div class="buttons">${asButton("json", "FileJson", "JSON")}${asButton("text", "FileText", "Text")}${asButton("print", "Download", "Print / PDF")}</div></div>
+      : voteForm
+        ? seatPick + voteForm
+        : role === "reviewer" && tab === "Review" && c.status === "pending"
+          ? seatPick + reviewCopy(c)
+          : role === "reviewer" && c.status === "pending"
+            ? `${seatPick}<p>${safe(p.change)}</p>${asButton("review", "ClipboardCheck", "Review proposal", "btn primary")}`
+            : c.status === "pending"
+              ? `${reviewCopy(c)}<p>${safe(p.change || p.reason)}</p><p class="muted">${role === "engineer" ? "Read-only. A reviewer records the decision." : "Read-only. Admin cannot vote or run the lab."}</p>`
+              : `<p>${safe(p.change || p.reason)}</p><p class="muted">${role === "engineer" ? "This revision is closed. Resubmit with revised context if it was sent back." : "Read-only. Admin cannot vote or run the lab."}</p>`;
+  const flags = `${f.escalated && c.status === "pending" ? tag("escalated") : ""}${overdue(c) ? tag("overdue") : ""}`;
+  main.innerHTML = `<a class="return" href="#${scope}">${icon("ArrowLeft", 15)}${titles[scope]}</a><div class="pagehead"><div><h1>${caseTitle(c)}</h1><p class="identity">${code(c)} · revision ${safe(c.revision)} · ${safe(r.resource)} ${tag(r.disposition)} ${flags}</p></div><div class="buttons">${asButton("json", "FileJson", "JSON")}${asButton("text", "FileText", "Text")}${asButton("print", "Download", "Print / PDF")}</div></div>
  <nav class="tabs">${tabs.map((t) => `<button data-tab="${t}" class="${tab === t ? "current" : ""}">${t}</button>`).join("")}</nav>
- <div class="split"><div>${body}</div><div>
+ <div class="split"><div>${body}${timelineBlock(c)}</div><div>
  ${handoffBlock(c)}
+ ${resubmitBlock(c)}
  ${block("Human review", tag(c.status) + controls + '<div class="note">' + icon("ShieldCheck") + "Approval never applies a change.</div>")}
- ${block("Investigation details", fact("Run type", source(c)) + fact("Severity", title(r.severity)) + fact("Confidence", title(r.confidence)) + fact("Domain", title(r.failure_domain)) + fact("Revision", safe(c.revision)) + (stamp(c) ? fact("Investigated", when(stamp(c))) : "") + (vote ? fact("Decided", when(vote.time)) : "") + "<details><summary>Model details</summary>" + fact("Planner", title(u.status)) + fact("Model", safe(u.model || "None")) + fact("Tool calls", u.tool_calls) + fact("Tokens in / out", (u.input_tokens ?? "—") + " / " + (u.output_tokens ?? "—")) + fact("Runtime", u.elapsed_ms + " ms") + "</details>" + '<p class="muted">Timeline events use the synthetic lab clock.</p>')}
+ ${assignBlock(c)}
+ ${escalateBlock(c)}
+ ${block("Investigation details", fact("Run type", source(c)) + fact("Severity", title(r.severity)) + fact("Confidence", title(r.confidence)) + fact("Domain", title(r.failure_domain)) + fact("Revision", safe(c.revision)) + fact("Assignee", safe(f.assignee || "Unassigned")) + fact("Approvals", (f.approvals || []).length + " / " + (f.required || requiredOf(c))) + (c.status === "pending" ? fact("Deadline", f.due_at ? when(f.due_at) : "—") + fact("Aging", agingText(c)) : "") + (stamp(c) ? fact("Investigated", when(stamp(c))) : "") + (vote ? fact("Decided", when(vote.time)) : "") + "<details><summary>Model details</summary>" + fact("Planner", title(u.status)) + fact("Model", safe(u.model || "None")) + fact("Tool calls", u.tool_calls) + fact("Tokens in / out", (u.input_tokens ?? "—") + " / " + (u.output_tokens ?? "—")) + fact("Runtime", u.elapsed_ms + " ms") + "</details>" + '<p class="muted">Timeline events use the synthetic lab clock. Deadlines are demo targets.</p>')}
  </div></div>`;
   if ($("#vote")) $("#vote").onsubmit = decide;
   if ($("#handoff")) $("#handoff").onsubmit = saveNote;
+  if ($("#assign")) $("#assign").onsubmit = saveAssign;
+  if ($("#escalate")) $("#escalate").onsubmit = saveEscalate;
+  if ($("#resubmit")) $("#resubmit").onsubmit = saveResubmit;
+  if ($("#seat"))
+    $("#seat").onchange = (e) => {
+      const reason = $("#escalate textarea")?.value;
+      seat = SEATS.includes(e.target.value) ? e.target.value : "Demo reviewer";
+      sessionStorage.setItem(seatKey, seat);
+      detail();
+      if (reason && $("#escalate textarea"))
+        $("#escalate textarea").value = reason;
+    };
 }
 function dialog(head, content) {
   modal.innerHTML = `<div class="dialoghead"><h2>${head}</h2>${asButton("close", "X", "Close", "close")}</div>${content}`;
@@ -834,50 +1318,87 @@ function openLab() {
     }
   };
 }
+async function postLab(body) {
+  return fetch("/api/lab", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Spectator-Role": role,
+    },
+    body: JSON.stringify(body),
+  });
+}
+async function afterRemote(response, id) {
+  if (response.status === 409) {
+    await loadHosted();
+    route();
+    notify(
+      "The case changed. Check the latest assignment, handoff and decision.",
+    );
+    return false;
+  }
+  if (response.status === 403) throw Error("role");
+  if (response.status === 400) throw Error("invalid");
+  if (!response.ok) throw Error("database");
+  await loadHosted();
+  if (selected?.case_id === id) {
+    selected = cases.find((c) => c.case_id === id) || selected;
+    route();
+  } else route();
+  return true;
+}
+function noteOk(text, limit) {
+  const value = String(text || "").trim();
+  if (!value) {
+    notify("Enter a concise note.");
+    return "";
+  }
+  if (risky(value)) {
+    notify("Remove email addresses, credentials and long numbers.");
+    return "";
+  }
+  return value.slice(0, limit);
+}
 async function saveNote(e) {
   e.preventDefault();
-  if (role !== "engineer" || !selected || selected.status !== "pending") return;
-  const text = new FormData(e.currentTarget).get("note").trim();
-  if (!text) return notify("Enter a concise handoff note.");
-  if (risky(text))
-    return notify("Remove email addresses, credentials and long numbers.");
+  if (!selected || !canHandoff(selected)) return;
+  const text = noteOk(new FormData(e.currentTarget).get("note"), 280);
+  if (!text) return;
   const id = selected.case_id;
   try {
     if (remote) {
-      const response = await fetch("/api/lab", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Spectator-Role": role,
-        },
-        body: JSON.stringify({
-          case_id: id,
-          handoff: text,
-          note_version: selected.note_version,
-        }),
+      const response = await postLab({
+        case_id: id,
+        handoff: text,
+        note_version: selected.note_version,
       });
-      if (response.status === 409) {
-        await loadHosted();
-        route();
-        return notify(
-          "The case changed. Check the latest handoff and decision.",
-        );
-      }
-      if (!response.ok) throw Error("database");
-      await loadHosted();
+      if (!(await afterRemote(response, id))) return;
     } else
       await update((data) => {
+        const current = cases.find((c) => c.case_id === id);
         if (
           role !== "engineer" ||
-          selected?.case_id !== id ||
-          selected.status !== "pending" ||
-          data.votes?.[id]
+          !current ||
+          current.status !== "pending" ||
+          firstApproval(current)
         )
           throw Error("closed");
-        data.notes[id] = {
-          text: text.slice(0, 280),
-          time: new Date().toISOString(),
+        const handoff = { text, time: new Date().toISOString() };
+        const flow = {
+          ...flowOf(current),
+          events: [
+            ...(flowOf(current).events || []),
+            {
+              action: "handoff",
+              actor: "Engineer",
+              revision: current.revision,
+              time: handoff.time,
+              note: text,
+              status: "pending",
+            },
+          ],
         };
+        persistLocal(data, current, { handoff, flow });
       });
     if (role !== "engineer" || selected?.case_id !== id) return;
     selected = cases.find((c) => c.case_id === id);
@@ -886,8 +1407,187 @@ async function saveNote(e) {
   } catch (err) {
     notify(
       err.message === "closed"
-        ? "This case is no longer open."
-        : "Unable to confirm save. Reload before trying again.",
+        ? "This case is no longer open for handoff edits."
+        : err.message === "role"
+          ? "This role cannot save a handoff."
+          : "Unable to confirm save. Reload before trying again.",
+    );
+  }
+}
+async function saveAssign(e) {
+  e.preventDefault();
+  if (!selected || !canAssign(selected)) return;
+  const raw = new FormData(e.currentTarget).get("assignee");
+  const assignee = raw ? String(raw) : null;
+  if (flowOf(selected).assignee === assignee)
+    return notify("The assignment is unchanged.");
+  if (assignee && !SEATS.includes(assignee))
+    return notify("Choose a demo seat.");
+  const id = selected.case_id;
+  try {
+    if (remote && workflow2) {
+      const response = await postLab({
+        case_id: id,
+        note_version: selected.note_version,
+        action: "assign",
+        assignee,
+      });
+      if (!(await afterRemote(response, id))) return;
+    } else if (!remote)
+      await update((data) => {
+        const current = cases.find((c) => c.case_id === id);
+        if (!current || !canAssign(current)) throw Error("closed");
+        const time = new Date().toISOString();
+        persistLocal(data, current, {
+          flow: {
+            ...flowOf(current),
+            assignee,
+            events: [
+              ...(flowOf(current).events || []),
+              {
+                action: "assign",
+                actor: "Engineer",
+                revision: current.revision,
+                time,
+                note: assignee || "Unassigned",
+                status: "pending",
+              },
+            ],
+          },
+        });
+      });
+    else throw Error("legacy");
+    if (selected?.case_id !== id) return;
+    selected = cases.find((c) => c.case_id === id);
+    if (selected) detail();
+    notify(assignee ? "Assigned to " + assignee + "." : "Assignment cleared.");
+  } catch (err) {
+    notify(
+      err.message === "closed"
+        ? "Assignment is closed for this revision."
+        : "Could not save the assignment.",
+    );
+  }
+}
+async function saveEscalate(e) {
+  e.preventDefault();
+  if (!selected || !canEscalate(selected)) return;
+  const text = noteOk(new FormData(e.currentTarget).get("note"), 280);
+  if (!text) return;
+  const id = selected.case_id;
+  try {
+    if (remote && workflow2) {
+      const response = await postLab({
+        case_id: id,
+        note_version: selected.note_version,
+        action: "escalate",
+        note: text,
+      });
+      if (!(await afterRemote(response, id))) return;
+    } else if (!remote)
+      await update((data) => {
+        const current = cases.find((c) => c.case_id === id);
+        if (!current || !canEscalate(current)) throw Error("closed");
+        const f = flowOf(current);
+        const assignee = (f.approvals || []).includes("Review lead")
+          ? "Demo reviewer"
+          : "Review lead";
+        const time = new Date().toISOString();
+        persistLocal(data, current, {
+          flow: {
+            ...f,
+            escalated: true,
+            assignee,
+            events: [
+              ...(f.events || []),
+              {
+                action: "escalate",
+                actor: role === "reviewer" ? seat : "Engineer",
+                revision: current.revision,
+                time,
+                note: text,
+                status: "pending",
+              },
+            ],
+          },
+        });
+      });
+    else throw Error("legacy");
+    if (selected?.case_id !== id) return;
+    selected = cases.find((c) => c.case_id === id);
+    if (selected) detail();
+    notify("Case escalated. The deadline is unchanged.");
+  } catch (err) {
+    notify(
+      err.message === "closed"
+        ? "This revision was already escalated or closed."
+        : "Could not escalate the case.",
+    );
+  }
+}
+async function saveResubmit(e) {
+  e.preventDefault();
+  if (!selected || !canResubmit(selected)) return;
+  const text = noteOk(new FormData(e.currentTarget).get("note"), 280);
+  if (!text) return;
+  if (text === selected.handoff?.text)
+    return notify("Update the handoff before resubmitting.");
+  const id = selected.case_id;
+  try {
+    if (remote && workflow2) {
+      const response = await postLab({
+        case_id: id,
+        note_version: selected.note_version,
+        action: "resubmit",
+        note: text,
+      });
+      if (!(await afterRemote(response, id))) return;
+    } else if (!remote)
+      await update((data) => {
+        const current = cases.find((c) => c.case_id === id);
+        if (!current || current.status !== "sent_back") throw Error("closed");
+        const time = new Date().toISOString();
+        const revision = (current.revision || 1) + 1;
+        const handoff = { text, time };
+        persistLocal(data, current, {
+          status: "pending",
+          revision,
+          history: [],
+          handoff,
+          flow: {
+            assignee: null,
+            escalated: false,
+            due_at: iso(Date.now() + windowMs(current)),
+            approvals: [],
+            required: requiredOf(current),
+            needs_other_browser: false,
+            events: [
+              ...(flowOf(current).events || []),
+              {
+                action: "resubmit",
+                actor: "Engineer",
+                revision,
+                time,
+                note: text,
+                status: "pending",
+              },
+            ],
+          },
+        });
+      });
+    else throw Error("legacy");
+    if (selected?.case_id !== id) return;
+    selected = cases.find((c) => c.case_id === id);
+    if (selected) {
+      tab = "Review";
+      detail();
+    }
+    notify("Case resubmitted. Prior events remain in the audit timeline.");
+  } catch (err) {
+    notify(
+      err.message === "closed"
+        ? "Only a sent-back case can be resubmitted."
+        : "Could not resubmit the case.",
     );
   }
 }
@@ -903,25 +1603,24 @@ async function decide(e) {
     reject: "rejected",
     send_back: "sent_back",
   }[action];
-  if (!status || c.status !== "pending") return;
-  const reviewer = "Demo reviewer",
-    note = new FormData(form).get("note").trim();
-  if (!note) return notify("Enter a decision note.");
+  if (!status || !c || c.status !== "pending") return;
+  if (flowOn() && !canVote(c))
+    return notify("This seat cannot vote on the current assignment.");
+  const reviewer = flowOn()
+    ? SEATS.includes($("#seat")?.value)
+      ? $("#seat").value
+      : seat
+    : "Demo reviewer";
+  const note = noteOk(new FormData(form).get("note"), 500);
+  if (!note) return;
   if (risky(reviewer + " " + note))
     return notify("Remove email addresses, credentials and long numbers.");
   try {
     if (remote) {
-      const res = await fetch("/api/lab", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Spectator-Role": role,
-        },
-        body: JSON.stringify({
-          case_id: c.case_id,
-          note_version: c.note_version,
-          decision: { revision: c.revision, action, reviewer, note },
-        }),
+      const res = await postLab({
+        case_id: c.case_id,
+        note_version: c.note_version,
+        decision: { revision: c.revision, action, reviewer, note },
       });
       if (res.status === 409) {
         await loadHosted();
@@ -932,22 +1631,86 @@ async function decide(e) {
       await loadHosted();
     } else
       await update((data) => {
-        if (role !== "reviewer" || data.votes[c.case_id])
+        const current = cases.find((x) => x.case_id === c.case_id);
+        if (role !== "reviewer" || !current || current.status !== "pending")
           throw Error("conflict");
-        data.votes[c.case_id] = {
-          action,
-          status,
-          revision: c.revision,
-          reviewer,
-          note,
-          time: new Date().toISOString(),
-        };
+        if (!flowOn()) {
+          if (data.votes[c.case_id]) throw Error("conflict");
+          data.votes[c.case_id] = {
+            action,
+            status,
+            revision: current.revision,
+            reviewer,
+            note,
+            time: new Date().toISOString(),
+          };
+          return;
+        }
+        if (
+          !canVote(current) &&
+          !(
+            flowOf(current).assignee == null ||
+            flowOf(current).assignee === reviewer
+          )
+        )
+          throw Error("conflict");
+        const f = flowOf(current);
+        if ((f.approvals || []).includes(reviewer)) throw Error("conflict");
+        if (f.assignee && f.assignee !== reviewer) throw Error("conflict");
+        const time = new Date().toISOString();
+        const needed = f.required || requiredOf(current);
+        const approvals =
+          action === "approve"
+            ? [...(f.approvals || []), reviewer]
+            : f.approvals || [];
+        const closed = action !== "approve" || approvals.length >= needed;
+        const nextStatus = closed ? status : "pending";
+        const history = closed
+          ? [
+              {
+                action,
+                status: nextStatus,
+                revision: current.revision,
+                reviewer,
+                note,
+                time,
+              },
+            ]
+          : [];
+        persistLocal(data, current, {
+          status: nextStatus,
+          history,
+          flow: {
+            ...f,
+            approvals: action === "approve" ? approvals : [],
+            assignee:
+              !closed && action === "approve"
+                ? otherSeat(reviewer)
+                : f.assignee,
+            due_at: closed ? null : f.due_at,
+            needs_other_browser: false,
+            events: [
+              ...(f.events || []),
+              {
+                action,
+                actor: reviewer,
+                revision: current.revision,
+                time,
+                note,
+                status: nextStatus,
+              },
+            ],
+          },
+        });
       });
     route();
+    const latest = cases.find((x) => x.case_id === c.case_id);
     notify(
-      remote
-        ? "Decision saved to Supabase. No change applied."
-        : "Decision recorded locally. No change applied.",
+      latest?.status === "pending"
+        ? "First approval recorded. A second distinct reviewer must approve this revision. No change applied."
+        : remote
+          ? "Decision saved to Supabase. No change applied."
+          : "Decision recorded locally. No change applied.",
     );
   } catch (err) {
     sync();
@@ -961,11 +1724,20 @@ async function decide(e) {
     );
   }
 }
+function downloadFile(name, body, type) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([body], { type }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
 function exportCase(format) {
   const c = selected,
-    r = c.report;
+    r = c.report,
+    f = flowOf(c);
   const payload = {
     ...c,
+    flow: f,
     advisory: "Browser demo. No changes applied.",
     decision_storage: remote ? "shared Supabase demo" : "local browser",
     source: source(c),
@@ -986,6 +1758,10 @@ function exportCase(format) {
     r.summary,
     r.root_cause || "",
     r.severity + " severity · " + r.confidence + " confidence",
+    "assignee: " + (f.assignee || "Unassigned"),
+    "deadline: " + (f.due_at || "none"),
+    "escalated: " + !!f.escalated,
+    "approvals: " + (f.approvals || []).join(", "),
   ];
   if (c.handoff)
     lines.push(
@@ -997,6 +1773,7 @@ function exportCase(format) {
   for (const [label, items] of Object.entries({
     Proposal: [c.proposal],
     "Decision history": c.history,
+    "Audit events": f.events || [],
     Claims: r.claims,
     Timeline: r.timeline,
     Impact: r.impact,
@@ -1019,37 +1796,58 @@ function exportCase(format) {
                   : v),
           );
   }
-  const json = format === "json",
-    a = document.createElement("a");
-  a.href = URL.createObjectURL(
-    new Blob([json ? JSON.stringify(payload, null, 2) : lines.join("\n")], {
-      type: json ? "application/json" : "text/plain",
-    }),
+  const json = format === "json";
+  downloadFile(
+    code(c) + "-approval." + (json ? "json" : "txt"),
+    json ? JSON.stringify(payload, null, 2) : lines.join("\n"),
+    json ? "application/json" : "text/plain",
   );
-  a.download = code(c) + "-approval." + (json ? "json" : "txt");
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function exportAudit() {
+  if (role !== "admin")
+    return notify("Only the Admin role can download the audit.");
+  const payload = {
+    advisory:
+      "Browser demo audit. Recorded demo actions, not verified identities.",
+    storage: remote ? "shared Supabase demo" : "local browser",
+    filters: {
+      from: auditFrom || null,
+      to: auditTo || null,
+      actor: auditActor || null,
+      action: auditAction || null,
+    },
+    events: filteredAudit(),
+  };
+  downloadFile(
+    "spectator-audit.json",
+    JSON.stringify(payload, null, 2),
+    "application/json",
+  );
 }
 function helpText() {
   const common =
-    "<p>This is a public synthetic demo. Roles are self-selected and are not authentication. Approval never applies a change.</p>";
+    "<p>This is a public synthetic demo. Roles are self-selected and are not authentication. A browser cookie distinguishes sessions, not real people. Approval never applies a change. The audit trail is a history of recorded demo actions, not verified identities.</p>";
   if (role === "engineer")
     return (
       common +
       "<h3>Investigate</h3><p>Open a case, follow cited records and note any evidence gaps. Rows written compares actual output with prior average output.</p><h3>Run the pipeline</h3><p>The lab generates synthetic runs. " +
       guidance +
-      " New runs appear at the top of Investigations with a timestamp.</p><h3>Handoff</h3><p>Eligible cases are already queued for review. You may add a handoff note. You cannot vote.</p>"
+      " New runs appear at the top of Investigations with a timestamp.</p><h3>Handoff and assignment</h3><p>Eligible cases are already queued for review. You may add a handoff note, assign or unassign a demo reviewer seat, or escalate once per pending revision. Handoff and assignment stop after the first approval. You cannot vote.</p><h3>Returned cases</h3><p>If a reviewer sends a case back, resubmit with revised context. The same case keeps its full event history. Evidence stays unchanged.</p>"
     );
   if (role === "reviewer")
     return (
       common +
-      "<h3>Review queue</h3><p>You see pending proposals and decided history only. Withheld cases and the raw inbox stay out of this view.</p><h3>Record one decision</h3><p>Approve, send back or reject with a required reason. The alias is Demo reviewer. " +
+      "<h3>Review queue</h3><p>You see pending proposals and closed history only. Withheld cases and the raw inbox stay out of this view. Escalated and overdue cases are listed first. Filter by assignee to see assigned or unassigned work.</p><h3>Seats and eligibility</h3><p>Choose Demo reviewer or Review lead. You can vote when the case is unassigned or assigned to that seat. High or critical cases need two distinct demo names. " +
+      (remote
+        ? "On the shared deployment the second approval must come from a different browser session. "
+        : "In this browser, switch seats for the second approval. ") +
+      "A first approval leaves the case pending. Send back or reject closes the revision immediately. You may escalate once per pending revision. " +
       storageNote() +
       " Export JSON or text for a complete package.</p>"
     );
   return (
     common +
-    "<h3>Overview</h3><p>Metrics come from the current cases: queue, decisions by outcome and the model recorded on each run.</p><h3>Read-only access</h3><p>Open any investigation or decision, including revision and UTC time. Admin cannot run the lab or vote. There are no accounts to manage.</p>"
+    "<h3>Overview</h3><p>Metrics come from the current cases: queue, overdue and escalated counts, reviewer workload, decisions by outcome and the model recorded on each run.</p><h3>Read-only access</h3><p>Open any investigation or decision, including revision, deadline and UTC time. Download a filtered JSON audit of recorded demo events. Admin cannot run the lab, assign, escalate, resubmit or vote. There are no accounts to manage.</p>"
   );
 }
 document.addEventListener("click", (e) => {
@@ -1126,6 +1924,9 @@ document.addEventListener("click", (e) => {
     case "text":
       exportCase(d.act);
       break;
+    case "audit-export":
+      exportAudit();
+      break;
     case "help":
       dialog("How Spectator works", helpText());
       break;
@@ -1145,10 +1946,11 @@ window.addEventListener("storage", (e) => {
 });
 // Avoid replacing a draft or interrupting a lab run when another visitor saves.
 function editing() {
-  const note = $("textarea");
   return (
     modal.open ||
-    (note && note.value !== note.defaultValue) ||
+    [...main.querySelectorAll("textarea")].some(
+      (note) => note.value !== note.defaultValue,
+    ) ||
     document.activeElement?.matches("input, textarea, select")
   );
 }
@@ -1187,6 +1989,12 @@ async function refreshShared(manual = false) {
     refreshing = false;
   }
 }
+// Time-based labels can change even when no new records arrive.
+setInterval(() => {
+  if (!loaded || !role || document.hidden || editing() || $(".deny")) return;
+  if (!selected && scope === "overview") overview();
+  else if (!selected && $("#rows")) inbox();
+}, 60000);
 setInterval(() => refreshShared(), 20000);
 document.addEventListener("visibilitychange", () => refreshShared());
 async function loadHosted(background = false) {
@@ -1204,6 +2012,7 @@ async function loadHosted(background = false) {
     const latest = Math.max(0, ...result.cases.map((c) => c.change_id));
     if (latest < changeId || (background && (!role || editing()))) return false;
     remote = true;
+    workflow2 = result.workflow === 2;
     changeId = latest;
     base = result.cases.map((c, i) => ({
       ...c,
@@ -1215,6 +2024,7 @@ async function loadHosted(background = false) {
   }
   if (!Array.isArray(result) || result.length !== 6) throw Error();
   if (remote) throw Error();
+  workflow2 = false;
   const initial = result.map((c) => ({
     ...c,
     created: new Date().toISOString(),

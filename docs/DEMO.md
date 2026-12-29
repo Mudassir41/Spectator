@@ -1,4 +1,23 @@
-# Live demonstration • three minutes
+# Spectator walkthrough
+
+## Dashboard demonstration
+
+Use only synthetic notes in the [shared dashboard](https://spectator-ops.vercel.app). Anyone can read the cases and switch roles. For a quick single-browser test use **Shifted monitor window**. That proposal needs one approval. For the [recorded investigation](../examples/shared-revision.json), follow these steps with separate browser profiles.
+
+| Video | Action | What to verify |
+| --- | --- | --- |
+| 0:00 | Choose **Engineer**, then **Run investigation** → **Column rename** → **Run now**. Note the new INV number. | The hosted lab creates a fresh synthetic SQL batch. Check which planner actually ran. The video shows Gemini. |
+| 0:12 | Open **Review** and inspect the schema evidence. | The job received 40 inputs but wrote zero. The query still expects `weight_kg`. The renamed field could have different units. |
+| 0:23 | Save a handoff asking about units. Assign **Demo reviewer** and escalate with a reason. | The case moves to **Review lead** with its original deadline. |
+| 0:35 | Open a second browser as **Reviewer**. Select **Review lead**, inspect the handoff and send it back asking how to check units and row count. | The first revision ends. Use **Refresh cases** to pull changes immediately. |
+| 0:46 | As **Engineer**, add a plan to confirm kilograms and validate 40 rows in isolation. Resubmit. | The same case opens at revision 2 with the evidence intact and a fresh deadline. |
+| 0:57 | Approve as **Review lead**. In a different browser profile, choose **Reviewer** and approve as **Demo reviewer**. Give reasons for both votes. | The first approval leaves the proposal open. Only the second closes it. No change is executed. Two tabs sharing cookies count as one session. |
+| 1:16 | Inspect the audit timeline and download the JSON. Switch to **Admin**, filter for approvals and export matching events. | Both votes and the earlier send-back appear in the event trail. Admin has read-only access. |
+| 1:31 | Compare INV-002 with INV-005. | The monitor missed 40 valid rows in one case. Missing logs prevent a confident diagnosis in the other. |
+
+For a local dashboard use `python3 -m spectator.dashboard`. Fresh runs try Ollama. Local browser storage simulates the two reviewer names without checking different browsers. For an independent database use the separate viewer below.
+
+## Local viewer rehearsal • three minutes
 
 Before starting, run `python3 -m unittest discover -s tests -v` and check that Ollama lists the documented model. Rehearse with a fresh server. Keep the [saved packages](../examples/approval/) available as labeled replays.
 
@@ -13,14 +32,3 @@ Before starting, run `python3 -m unittest discover -s tests -v` and check that O
 | 2:50 | Close on the human decision | No deploy or rollback endpoint exists. A returned case needs a new investigation. |
 
 For a surprise input, start a separate process with `python3 -m spectator --db source.sqlite --alert alert.json --port 8051` using the documented input contract. Inspect gaps rather than guessing if fields are absent. Do not run the lab generator against supplied files.
-
-## Dashboard demonstration
-
-Use synthetic notes only. The hosted demo shares cases, handoffs and decisions with all visitors. For a single-device walkthrough use **Switch role** between steps.
-
-1. Visit [Spectator](https://spectator-ops.vercel.app) and choose **Engineer**. Search for INV-001, open the dependency path and click an evidence ID. Contrast the observed output with INV-002.
-2. Select **Run investigation**, choose **API rate limit**, then **Run now**. The hosted function runs a fresh SQL lab. Open AI tool selection to see the model and first read. The initial workspace uses MiniLM. A new run may use Gemini if configured. Report the actual model shown. Use **Tool calls** to inspect its checks.
-3. Open **Review** and add a handoff note asking the reviewer to check the upstream responses. All eligible proposals already appear in the review queue. A note adds context.
-4. Note the new case number. In a second browser open the dashboard as **Reviewer**. Use **Refresh cases** if the queue was open already. Open the same case, compare the handoff with the cited evidence and read validation and rollback. Enter a reason and approve, reject or send back. Export JSON or text. No operation runs after approval.
-5. Open a third session as **Admin**. Show the outcome and model usage, then find the case in **Decision history**. Open the investigations list and compare the two withheld cases. Explain why the admin cannot vote.
-6. To demonstrate fresh local inference in this dashboard, run `python3 -m spectator.dashboard` with Ollama and the documented model installed. Inspect the planner field on the new case before describing the result. Use the separate original viewer for independent database input.

@@ -48,3 +48,9 @@ The local dashboard can use Ollama for new runs. A fresh run labeled rules only 
 ### Cross-browser verification
 
 The [stored example](../examples/shared-review.json) comes from a separate three-browser test of the public dashboard on 29 December 2026. The engineer ran a new monitor case. Gemini 3.5 Flash-Lite selected `inspect_monitor_check` in one request with 129 input tokens and 6 output tokens. Spectator ran 6 diagnostic checks. The example records a synthetic handoff and a demonstration approval. A second browser saved the approval and a third reloaded and exported it. The engineer saw the update automatically. No change was executed. This run is separate from the earlier token and timing totals.
+
+### Final walkthrough
+
+The [recorded case INV-008](../examples/shared-revision.json) is a separate live run on 29 December 2026. A single Gemini 3.5 Flash-Lite request used 128 input tokens, 11 output tokens and zero thinking tokens. Gemini chose `inspect_schema_query`. Eight checks ran in a 432 ms investigation, excluding browser navigation and review time. The exported `report.usage` records these counts and `trace` links each check to its evidence.
+
+The captioned recording follows scripted browser interactions with the deployed dashboard and synthetic data. The demonstration roles returned revision 1 and approved revision 2 in two separate browser sessions. See the eight entries in `flow.events`. The revision changed only the handoff. No second inference ran and no pipeline change was applied. The presentation shows a separate test workspace, so its case number and timestamps differ.

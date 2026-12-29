@@ -1,5 +1,4 @@
 """Optional server-only Supabase storage for the shared synthetic demo."""
-from datetime import datetime, timezone
 import json
 import os
 import re
@@ -8,11 +7,15 @@ from urllib.request import Request, urlopen
 
 from uuid import NAMESPACE_URL, uuid5
 
-from .engine import _sanitize_text
-from .review import Conflict, Reviews
+from .review import Conflict
+from .workflow import describe, transition
 
 
 class Store:
+    browser = None
+    columns = ("package,status,revision,decision,created_at,handoff,note_version,change_id,"
+               "review_events,assignee,first_browser,escalated")
+
     def __init__(self, workspace):
         self.workspace = workspace
         url = os.environ.get("SUPABASE_URL", "").rstrip("/")
@@ -51,44 +54,33 @@ class Store:
         return rows[0]["change_id"] if rows else 0
 
     def listing(self):
-        rows = self.call("GET", {"select": "package,status,decision,created_at,handoff,note_version,change_id",
-                                 "order": "ordinal.asc", "limit": "66"})
-        return [dict(row["package"], status=row["status"], created=row["created_at"],
-                     handoff=row["handoff"], note_version=row["note_version"], change_id=row["change_id"],
+        rows = self.call("GET", {"select": self.columns, "order": "ordinal.asc", "limit": "66"})
+        return [dict(row["package"], status=row["status"], revision=row["revision"],
+                     created=row["created_at"], handoff=row["handoff"],
+                     note_version=row["note_version"], change_id=row["change_id"],
+                     flow=describe(row, self.browser),
                      history=[row["decision"]] if row["decision"] else []) for row in rows]
 
-    @staticmethod
-    def pending(case_id, version):
+    def mutate(self, case_id, version, action, value, role):
         if (not isinstance(case_id, str) or not re.fullmatch("[0-9a-f]{32}", case_id)
                 or type(version) is not int or not 0 <= version < 2**31 - 1):
             raise ValueError
-        return {"case_id": "eq." + case_id, "status": "eq.pending", "revision": "eq.1",
-                "note_version": f"eq.{version}"}
+        status = "sent_back" if action == "resubmit" else "pending"
+        selector = {"case_id": "eq." + case_id, "status": "eq." + status,
+                    "note_version": f"eq.{version}"}
+        rows = self.call("GET", dict(selector, select=self.columns))
+        if len(rows) != 1:
+            raise Conflict
+        row = rows[0]
+        patch = transition(row, action, value, self.browser, role)
+        selector["revision"] = f"eq.{row['revision']}"
+        changed = self.call("PATCH", dict(selector, select="case_id"), patch)
+        if len(changed) != 1:
+            raise Conflict
+        return patch["review_events"][-1]
 
     def handoff(self, case_id, text, version):
-        selector = self.pending(case_id, version)
-        if not isinstance(text, str) or not text.strip() or len(text) > 280:
-            raise ValueError
-        note = {"text": _sanitize_text(text), "time": datetime.now(timezone.utc).isoformat()}
-        if not note["text"]:
-            raise ValueError
-        changed = self.call("PATCH", dict(selector, select="case_id"),
-                            {"handoff": note, "note_version": version + 1})
-        if len(changed) != 1:
-            raise Conflict
-        return note
+        return self.mutate(case_id, version, "handoff", text, "engineer")
 
     def decide(self, case_id, decision, version=0):
-        selector = self.pending(case_id, version)
-        rows = self.call("GET", dict(selector, select="package"))
-        if not rows:
-            raise Conflict
-        # Revalidate the stored report. Never accept a proposal from the browser.
-        reviews = Reviews([rows[0]["package"]["report"]])
-        voted = reviews.decide(reviews.snapshot()[0]["case_id"], decision)
-        event = dict(voted["history"][0], status=voted["status"])
-        changed = self.call("PATCH", dict(selector, select="case_id"),
-                            {"status": voted["status"], "decision": event})
-        if len(changed) != 1:
-            raise Conflict
-        return event
+        return self.mutate(case_id, version, "decision", decision, "reviewer")
